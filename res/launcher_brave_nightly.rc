@@ -1,0 +1,3 @@
+#define PU_ICON "../icons/brave-nightly.ico"
+#define PU_DESC "Brave Nightly Portable"
+#include "common.rc"

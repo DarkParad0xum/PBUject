@@ -1,0 +1,8 @@
+1c2bd0e53de20a391f0ae9f9163f79479c441fe6c464a45ebe3244c7080a4ddb  jsshell/jsshell-linux-aarch64.zip
+b547d9ed0bc564ba4387a32cc09aa7aa490c4bdc32998a807c38d36a8078ad69  jsshell/jsshell-linux-x86_64.zip
+56043e18fd114a55979f555877ede7ef8f22b4807a1d7f1fa629b26078436c39  update/win64/de/firefox-158.0.1-160.0.1.partial.mar
+f58edc4d2df6585bf3ef9955d6a1d899425396712b3c2f6cecb46011efcb5338  update/win64/de/firefox-159.0-160.0.1.partial.mar
+251c5670c706d135c7b17f8b3dbe4a0f298a1f4a9d1c6c88692dc0115139f8e9  win64/de/Firefox Setup 160.0.1.exe
+11c32c60105bbda44206275f3a136d6cd21d588c5d3eb1c9cf734acc2b4ec0b0  win64/de/Firefox Setup 160.0.1.msi
+768e29619f3463c157f20c5ab1e4d480acfb0d84f1a39ee60ef3151fed91ceb2  win64/en-US/Firefox Setup 160.0.1.exe
+6dc28633cbd77cb1d044f339185cd467dda39397e4bcca942bfb0ddb2360c681  win64/en-US/Firefox Setup 160.0.1.msi

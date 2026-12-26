@@ -1,0 +1,3 @@
+#define PU_ICON "../icons/chrome-beta.ico"
+#define PU_DESC "Chrome Beta Portable"
+#include "common.rc"

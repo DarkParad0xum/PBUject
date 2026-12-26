@@ -1,0 +1,3 @@
+#define PU_ICON "../icons/librewolf.ico"
+#define PU_DESC "LibreWolf Portable"
+#include "common.rc"

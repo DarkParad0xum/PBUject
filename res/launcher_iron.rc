@@ -1,0 +1,3 @@
+#define PU_ICON "../icons/iron.ico"
+#define PU_DESC "Iron Portable"
+#include "common.rc"

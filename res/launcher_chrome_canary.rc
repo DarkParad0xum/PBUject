@@ -1,0 +1,3 @@
+#define PU_ICON "../icons/chrome-canary.ico"
+#define PU_DESC "Chrome Canary Portable"
+#include "common.rc"

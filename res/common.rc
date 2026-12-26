@@ -1,0 +1,29 @@
+// Gemeinsamer Teil aller exe-Ressourcen. Erwartet vorher gesetzt:
+//   PU_ICON  Pfad der .ico (relativ zu res/)
+//   PU_DESC  Dateibeschreibung, entspricht dem exe-Namen ohne .exe
+// Die Version setzt build.rs aus Cargo.toml: PU_VER_MAJOR, PU_VER_MINOR, PU_VER_PATCH
+// und PU_VER_STR ("x.y.z.0").
+1 ICON PU_ICON
+1 24 "app.manifest"
+
+1 VERSIONINFO
+FILEVERSION PU_VER_MAJOR,PU_VER_MINOR,PU_VER_PATCH,0
+PRODUCTVERSION PU_VER_MAJOR,PU_VER_MINOR,PU_VER_PATCH,0
+FILEOS 0x40004
+FILETYPE 1
+{
+  BLOCK "StringFileInfo"
+  {
+    BLOCK "040704B0"
+    {
+      VALUE "FileVersion", PU_VER_STR
+      VALUE "ProductVersion", PU_VER_STR
+      VALUE "ProductName", "PBUject"
+      VALUE "FileDescription", PU_DESC
+    }
+  }
+  BLOCK "VarFileInfo"
+  {
+    VALUE "Translation", 0x0407, 1200
+  }
+}

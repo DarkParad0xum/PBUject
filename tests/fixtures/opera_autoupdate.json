@@ -1,0 +1,18 @@
+{
+ "installer_arch": "x64",
+ "installer_checksum": "de158d0cfe5ff8301a426fb2dd866d1d476c92ed9da5af39a387f3d6e1b90ae4",
+ "installer_filename": "Opera_140.0.6074.36_Autoupdate_x64.exe",
+ "installer_size": 142526208,
+ "installer": "https://download.opera.com/download/get/?id=81872&autoupdate=1&ni=1&stream=stable&niuid=11111111-1111-1111-1111-111111111111&t=1795084763&sig=9bba4df02cd79b51cfaf16b85ec05e9765775ad7c0b3b492a596cbc8937c4ef4",
+ "url_welcome": "https://redir.opera.com/www.opera.com/firstrun/?http_referrer=https://www.opera.com/&query=/opera/stable/windows?utm_tryagain=yes",
+ "components": [
+  {
+   "checksum": "30786977e61add36f7c641facfb7fce1b2ec7c2a0a7e055a172f127a68788556",
+   "filename": "Assistant_136.0.6008.52_Setup.exe",
+   "archive": 1,
+   "location": "https://download.opera.com/download/get/?id=80868&autoupdate=1&ni=1&t=1795084763&sig=aec0be48b9397fdd80e015f8e1a453e4eb5cee195919ec33b4ec007e83bd5fa9",
+   "type": "assistant",
+   "size": 2994784
+  }
+ ]
+}

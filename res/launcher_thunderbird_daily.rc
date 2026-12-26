@@ -1,0 +1,3 @@
+#define PU_ICON "../icons/thunderbird-daily.ico"
+#define PU_DESC "Thunderbird Daily Portable"
+#include "common.rc"

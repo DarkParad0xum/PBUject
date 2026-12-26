@@ -1,0 +1,3 @@
+#define PU_ICON "../icons/edge.ico"
+#define PU_DESC "Edge Portable"
+#include "common.rc"

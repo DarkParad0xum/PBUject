@@ -1,0 +1,3 @@
+#define PU_ICON "../icons/thunderbird-esr.ico"
+#define PU_DESC "Thunderbird ESR Portable"
+#include "common.rc"

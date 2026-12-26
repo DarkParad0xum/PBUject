@@ -1,0 +1,3 @@
+#define PU_ICON "../icons/firefox-esr.ico"
+#define PU_DESC "Firefox ESR Portable"
+#include "common.rc"

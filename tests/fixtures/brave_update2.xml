@@ -1,0 +1,22 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<response protocol="3.0" server="prod">
+  <daystart elapsed_seconds="38098" elapsed_days="7262"/>
+  <app appid="{AFE6A462-C574-4B8A-AF43-4CC60DF4563B}" status="ok">
+    <updatecheck status="ok">
+      <urls>
+        <url codebase="https://updates-cdn.bravesoftware.com/build/Brave-Release/x64-rel/win/158.1.100.58/"/>
+        <url codebase="https://updates-cdn-alt.brave.com/build/Brave-Release/x64-rel/win/158.1.100.58/"/>
+      </urls>
+      <manifest version="158.1.100.58">
+        <packages>
+          <package name="brave_installer-x64.exe" required="true" size="169497168" hash="2jDmG8Q6aY3h32VsWO5SvYG2+ms=" hash_sha256="7fd2ca8cc7ad69ef55dba50336c4b89b1746a95d86e08d9e56c0efdc8582e8d7"/>
+        </packages>
+        <actions>
+          <action event="install" arguments="--do-not-launch-chrome"/>
+          <action event="postinstall" onsuccess="exitsilentlyonlaunchcmd"/>
+          <action event="update"/>
+        </actions>
+      </manifest>
+    </updatecheck>
+  </app>
+</response>

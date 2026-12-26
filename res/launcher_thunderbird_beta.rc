@@ -1,0 +1,3 @@
+#define PU_ICON "../icons/thunderbird-beta.ico"
+#define PU_DESC "Thunderbird Beta Portable"
+#include "common.rc"

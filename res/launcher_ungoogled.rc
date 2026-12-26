@@ -1,0 +1,3 @@
+#define PU_ICON "../icons/chromium.ico"
+#define PU_DESC "Ungoogled Chromium Portable"
+#include "common.rc"

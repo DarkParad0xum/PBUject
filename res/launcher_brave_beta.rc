@@ -1,0 +1,3 @@
+#define PU_ICON "../icons/brave-beta.ico"
+#define PU_DESC "Brave Beta Portable"
+#include "common.rc"

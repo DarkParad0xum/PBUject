@@ -1,0 +1,3 @@
+#define PU_ICON "../icons/opera-developer.ico"
+#define PU_DESC "Opera Developer Portable"
+#include "common.rc"

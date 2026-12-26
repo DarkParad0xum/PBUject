@@ -1,0 +1,346 @@
+//! Download mit SHA-256-Prüfung, entspricht `download` und `_download_once`.
+
+use crate::error::{PortableError, Result};
+use crate::net;
+use crate::spec::Release;
+use flate2::read::MultiGzDecoder;
+use sha2::{Digest, Sha256};
+use std::fs::File;
+use std::io::{self, Read, Write};
+use std::path::Path;
+
+/// Fortschritt: (erreicht, gesamt). Gesamt ist 0, wenn unbekannt.
+pub type Progress<'a> = &'a mut dyn FnMut(u64, u64);
+
+const DOWNLOAD_CHUNK: usize = 256 * 1024;
+/// Pro Lesevorgang, nicht für den ganzen Download (Virenscan der Firewall puffert).
+const DOWNLOAD_TIMEOUT_MS: u32 = 60_000;
+
+const CHECKSUM_MISMATCH: &str = "Die Pruefsumme des Downloads stimmt nicht mit der Angabe der\n\
+                                 Bezugsquelle ueberein. Die Datei wurde verworfen.";
+
+/// Kommt auch schon bei der Versionsprüfung, siehe `Source::fetch`.
+pub const NO_CHECKSUM: &str = "Die Bezugsquelle nennt keine Prüfsumme. Ohne sie wird nichts installiert.";
+
+/// Wie Python: ein Prüfsummenfehler bricht sofort ab, alles andere probiert die nächste URL.
+enum Fail {
+    Checksum,
+    Other(String),
+}
+
+impl From<io::Error> for Fail {
+    fn from(e: io::Error) -> Self {
+        Fail::Other(e.to_string())
+    }
+}
+
+/// Zählt die Bytes, die über die Leitung kommen (vor dem Entpacken).
+struct Counting<'a> {
+    inner: &'a mut dyn Read,
+    count: u64,
+}
+
+impl Read for Counting<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.count += n as u64;
+        Ok(n)
+    }
+}
+
+enum Source<'a> {
+    Plain(Counting<'a>),
+    Gzip(MultiGzDecoder<Counting<'a>>),
+}
+
+impl Source<'_> {
+    fn received(&self) -> u64 {
+        match self {
+            Source::Plain(c) => c.count,
+            Source::Gzip(d) => d.get_ref().count,
+        }
+    }
+
+    /// Füllt `buf` so weit wie möglich, 0 heißt Ende.
+    fn read_block(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let mut filled = 0;
+        while filled < buf.len() {
+            let res = match self {
+                Source::Plain(c) => c.read(&mut buf[filled..]),
+                Source::Gzip(d) => d.read(&mut buf[filled..]),
+            };
+            match res {
+                Ok(0) => break,
+                Ok(n) => filled += n,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(filled)
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut s = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        s.push(DIGITS[(b >> 4) as usize] as char);
+        s.push(DIGITS[(b & 15) as usize] as char);
+    }
+    s
+}
+
+fn copy_inner(
+    reader: &mut dyn Read,
+    gzip: bool,
+    declared: Option<u64>,
+    release: &Release,
+    check: bool,
+    dest: &Path,
+    on_progress: Progress,
+) -> std::result::Result<(), Fail> {
+    // Mit Content-Length zählt, was über die Leitung geht (Chrome). Ohne, weil gepackt
+    // und ohne Länge ausgeliefert wird (Opera), zählt der entpackte Umfang gegen size.
+    let (total, count_written) = match declared {
+        Some(d) => (d, false),
+        None => (release.size, true),
+    };
+    let mut file = File::create(dest)?;
+    let counting = Counting { inner: reader, count: 0 };
+    let mut source = if gzip {
+        Source::Gzip(MultiGzDecoder::new(counting))
+    } else {
+        Source::Plain(counting)
+    };
+    let mut digest = Sha256::new();
+    let mut buf = vec![0u8; DOWNLOAD_CHUNK];
+    let mut written = 0u64;
+    let mut reported = 0u64;
+    on_progress(0, total);
+    loop {
+        let n = source.read_block(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        file.write_all(&buf[..n])?;
+        digest.update(&buf[..n]);
+        written += n as u64;
+        reported = if count_written { written } else { source.received() };
+        on_progress(reported, total);
+    }
+    // Der Decoder liest das Ende des Datenstroms erst nach dem letzten Block.
+    let last = if count_written { written } else { source.received() };
+    if last != reported {
+        on_progress(last, total);
+    }
+    file.flush()?;
+    drop(file);
+
+    if check && hex(&digest.finalize()) != release.sha256.to_ascii_lowercase() {
+        let _ = std::fs::remove_file(dest);
+        return Err(Fail::Checksum);
+    }
+    Ok(())
+}
+
+/// Schreibt den Inhalt von `reader` nach `dest`, entpackt bei `gzip` und prüft die Summe.
+pub fn copy_verified(
+    reader: &mut dyn Read,
+    gzip: bool,
+    declared: Option<u64>,
+    release: &Release,
+    dest: &Path,
+    on_progress: Progress,
+) -> Result<()> {
+    copy_inner(reader, gzip, declared, release, true, dest, on_progress).map_err(|f| match f {
+        Fail::Checksum => PortableError(CHECKSUM_MISMATCH.into()),
+        Fail::Other(msg) => PortableError(msg),
+    })
+}
+
+fn download_once(url: &str, release: &Release, check: bool, dest: &Path, on_progress: Progress) -> std::result::Result<(), Fail> {
+    // Manche Server liefern unkomprimierte Installer auf Wunsch gepackt aus.
+    // Bei Chrome halbiert das die Übertragung.
+    let req = net::Request {
+        user_agent: net::USER_AGENT,
+        headers: &[("Accept-Encoding", "gzip")],
+        timeout_ms: DOWNLOAD_TIMEOUT_MS,
+    };
+    let mut resp = net::get(url, &req).map_err(|e| Fail::Other(e.0))?;
+    let gzip = resp
+        .content_encoding
+        .as_deref()
+        .is_some_and(|e| e.eq_ignore_ascii_case("gzip"));
+    let declared = resp.content_length;
+    copy_inner(&mut resp, gzip, declared, release, check, dest, on_progress)
+}
+
+/// Lädt eine Datei und prüft die gemeldete SHA-256-Summe. URLs der Reihe nach.
+pub fn download(release: &Release, dest: &Path, on_progress: Progress) -> Result<()> {
+    if release.sha256.is_empty() {
+        return Err(PortableError(NO_CHECKSUM.into()));
+    }
+    from_urls(release, true, dest, on_progress)
+}
+
+/// Für Quellen ohne Prüfsumme. Der Aufrufer muss danach die Signaturen prüfen, siehe `AppSpec::signer`.
+pub fn download_unchecked(release: &Release, dest: &Path, on_progress: Progress) -> Result<()> {
+    from_urls(release, !release.sha256.is_empty(), dest, on_progress)?;
+    complete(release, dest)
+}
+
+/// Wenigstens die Größe muss stimmen, Datendateien sind nicht signiert.
+fn complete(release: &Release, dest: &Path) -> Result<()> {
+    let size = std::fs::metadata(dest)?.len();
+    if size != release.size {
+        let _ = std::fs::remove_file(dest);
+        return Err(PortableError(format!("Der Download ist unvollständig oder wurde inzwischen ersetzt ({size} statt {} Bytes).\nBitte neu prüfen.", release.size)));
+    }
+    Ok(())
+}
+
+fn from_urls(release: &Release, check: bool, dest: &Path, on_progress: Progress) -> Result<()> {
+    let mut errors = Vec::new();
+    for url in &release.urls {
+        match download_once(url, release, check, dest, on_progress) {
+            Ok(()) => return Ok(()),
+            Err(Fail::Checksum) => return Err(PortableError(CHECKSUM_MISMATCH.into())),
+            Err(Fail::Other(msg)) => errors.push(format!("{url}\n  {msg}")),
+        }
+    }
+    Err(PortableError(format!(
+        "Der Download ist fehlgeschlagen:\n\n{}",
+        errors.join("\n")
+    )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::testdir;
+    use flate2::write::GzEncoder;
+    use flate2::Compression;
+    use sha2::{Digest, Sha256};
+    use std::io::{Cursor, Write};
+
+    /// 1 MiB Muster, das sich nicht in jeder Blockgröße wiederholt.
+    fn pattern() -> Vec<u8> {
+        (0..1024 * 1024u32).map(|i| (i % 251) as u8 ^ (i >> 12) as u8).collect()
+    }
+
+    fn sha_hex(data: &[u8]) -> String {
+        Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    fn gzip(data: &[u8]) -> Vec<u8> {
+        let mut enc = GzEncoder::new(Vec::new(), Compression::fast());
+        enc.write_all(data).unwrap();
+        enc.finish().unwrap()
+    }
+
+    fn release(data: &[u8], sha256: String) -> Release {
+        Release {
+            build: "1".into(),
+            display: "1".into(),
+            filename: "setup.exe".into(),
+            size: data.len() as u64,
+            sha256,
+            urls: vec![],
+        }
+    }
+
+    /// Führt `copy_verified` aus und liefert Ergebnis und alle Fortschrittsmeldungen.
+    fn run(
+        input: &[u8],
+        gzip: bool,
+        declared: Option<u64>,
+        rel: &Release,
+        dest: &Path,
+    ) -> (Result<()>, Vec<(u64, u64)>) {
+        let mut calls = Vec::new();
+        let mut cb = |a: u64, b: u64| calls.push((a, b));
+        let res = copy_verified(&mut Cursor::new(input), gzip, declared, rel, dest, &mut cb);
+        (res, calls)
+    }
+
+    #[test]
+    fn plain_with_length_reports_received() {
+        let data = pattern();
+        let dest = testdir("download_plain").join("setup.exe");
+        let len = data.len() as u64;
+        let (res, calls) = run(&data, false, Some(len), &release(&data, sha_hex(&data)), &dest);
+        assert_eq!(res, Ok(()));
+        assert_eq!(std::fs::read(&dest).unwrap(), data);
+        assert_eq!(calls.first(), Some(&(0, len)));
+        assert_eq!(calls.last(), Some(&(len, len)));
+    }
+
+    #[test]
+    fn gzip_without_length_reports_written_against_size() {
+        let data = pattern();
+        let packed = gzip(&data);
+        let dest = testdir("download_gzip_nolen").join("setup.exe");
+        let len = data.len() as u64;
+        let (res, calls) = run(&packed, true, None, &release(&data, sha_hex(&data)), &dest);
+        assert_eq!(res, Ok(()));
+        assert_eq!(std::fs::read(&dest).unwrap(), data);
+        assert_eq!(calls.last(), Some(&(len, len)));
+    }
+
+    #[test]
+    fn gzip_with_length_reports_received_bytes() {
+        let data = pattern();
+        let packed = gzip(&data);
+        let dest = testdir("download_gzip_len").join("setup.exe");
+        let plen = packed.len() as u64;
+        let (res, calls) = run(&packed, true, Some(plen), &release(&data, sha_hex(&data)), &dest);
+        assert_eq!(res, Ok(()));
+        assert_eq!(std::fs::read(&dest).unwrap(), data);
+        assert_eq!(calls.last(), Some(&(plen, plen)));
+    }
+
+    #[test]
+    fn sha_case_insensitive_and_mismatch_deletes() {
+        let data = pattern();
+        let dir = testdir("download_sha");
+        let dest = dir.join("setup.exe");
+
+        let upper = release(&data, sha_hex(&data).to_ascii_uppercase());
+        assert_eq!(run(&data, false, None, &upper, &dest).0, Ok(()));
+
+        let wrong = release(&data, sha_hex(b"anders"));
+        let err = run(&data, false, None, &wrong, &dest).0.unwrap_err();
+        assert!(err.0.starts_with("Die Pruefsumme des Downloads stimmt nicht"), "{}", err.0);
+        assert!(!dest.exists());
+
+        // Ohne Prüfsumme bleibt nichts liegen, was installiert werden könnte
+        let empty = release(&data, String::new());
+        assert!(run(&data, false, None, &empty, &dest).0.is_err());
+        assert!(!dest.exists());
+        assert_eq!(download(&empty, &dest, &mut |_, _| {}).unwrap_err().0, NO_CHECKSUM);
+    }
+
+    #[test]
+    fn ohne_pruefsumme_zaehlt_die_groesse() {
+        let dest = testdir("download_size").join("setup.exe");
+        std::fs::write(&dest, b"12345").unwrap();
+        assert_eq!(complete(&release(b"abcde", String::new()), &dest), Ok(()));
+        assert!(complete(&release(b"abcdef", String::new()), &dest).unwrap_err().0.contains("5 statt 6 Bytes"));
+        assert!(!dest.exists());
+    }
+
+    #[test]
+    #[ignore]
+    fn live_download_collects_http_errors() {
+        let dest = testdir("download_live_404").join("x.bin");
+        let mut rel = release(b"", "0".repeat(64));
+        rel.urls = vec![
+            "https://github.com/ungoogled-software/gibt-es-nicht-404".into(),
+            "https://unerreichbar.invalid/x".into(),
+        ];
+        let err = download(&rel, &dest, &mut |_, _| {}).unwrap_err();
+        println!("{}", err.0);
+        assert!(err.0.starts_with("Der Download ist fehlgeschlagen:\n\nhttps://github.com/"));
+        assert!(err.0.contains("\n  HTTP 404"), "{}", err.0);
+    }
+}

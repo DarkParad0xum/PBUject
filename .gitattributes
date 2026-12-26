@@ -1,0 +1,3 @@
+tests/fixtures/** -text
+# Kopie aus Frameject, byte-genau (Prüfsummen)
+vendor/** -text

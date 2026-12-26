@@ -1,0 +1,3 @@
+#define PU_ICON "../icons/opera-gx.ico"
+#define PU_DESC "Opera GX Portable"
+#include "common.rc"
