@@ -2052,7 +2052,7 @@ dependencies = [
 
 [[package]]
 name = "pbuject"
-version = "2.4.1"
+version = "2.4.2"
 dependencies = [
  "base64",
  "egui",

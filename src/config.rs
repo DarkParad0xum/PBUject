@@ -1,8 +1,10 @@
 //! Launcher-Konfiguration (`launcher.json`) und Aufbau der Kommandozeile.
 
 use crate::error::{PortableError, Result};
-use crate::json_out::to_python_json;
+use crate::json_out::{read_object, to_python_json, write_file};
+use crate::language::{support, wanted, Support, Wanted};
 use crate::spec::{AppSpec, ProfileStyle};
+use frameject::i18n::tf;
 use serde_json::{Map, Value};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -19,16 +21,30 @@ pub fn read_config(spec: &AppSpec, root: &Path) -> Result<Map<String, Value>> {
         let _ = std::fs::write(&path, to_python_json(&Value::Object(default.clone())));
         return Ok(default);
     }
-    let unreadable = |why: String| PortableError(format!("{} konnte nicht gelesen werden:\n{}", spec.config_filename, why));
+    let unreadable = |why: String| PortableError(tf("{} konnte nicht gelesen werden:\n{}", "{} could not be read:\n{}", &[spec.config_filename, &why]));
     let bytes = std::fs::read(&path).map_err(|e| unreadable(e.to_string()))?;
     let text = String::from_utf8(bytes).map_err(|e| unreadable(e.to_string()))?;
     // Ein BOM (z. B. vom Windows-Editor) ist kein Fehler.
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     match serde_json::from_str::<Value>(text) {
         Ok(Value::Object(map)) => Ok(map),
-        Ok(_) => Err(PortableError(format!("{} muss ein JSON-Objekt enthalten.", spec.config_filename))),
+        Ok(_) => Err(PortableError(tf("{} muss ein JSON-Objekt enthalten.", "{} must contain a JSON object.", &[spec.config_filename]))),
         Err(e) => Err(unreadable(e.to_string())),
     }
+}
+
+/// Wie `read_config`, legt aber nichts an. Fehlt die Datei oder ist sie kaputt, kommt nichts zurück.
+pub fn read_config_quiet(spec: &AppSpec, root: &Path) -> Map<String, Value> {
+    read_object(&root.join(spec.config_filename))
+}
+
+/// Ändert die Startkonfiguration, alles Übrige bleibt stehen.
+pub fn edit_config(spec: &AppSpec, root: &Path, change: impl FnOnce(&mut Map<String, Value>)) -> Result<()> {
+    let fail = |e: std::io::Error| PortableError(tf("{} konnte nicht gespeichert werden:\n{}", "{} could not be saved:\n{}", &[spec.config_filename, &e.to_string()]));
+    std::fs::create_dir_all(root).map_err(fail)?;
+    let mut config = read_config(spec, root)?;
+    change(&mut config);
+    write_file(&root.join(spec.config_filename), &to_python_json(&Value::Object(config))).map_err(fail)
 }
 
 /// Pythons Wahrheitswert eines JSON-Werts (leer, 0, false und null sind falsch).
@@ -59,11 +75,10 @@ pub fn build_command(spec: &AppSpec, root: &Path, passthrough: &[OsString]) -> R
     // nichts zurückverschieben (kein recover_backup).
     let exe = spec.exe_path(root);
     if !exe.is_file() {
-        return Err(PortableError(format!(
-            "{} ist nicht installiert.\n\nErwartet wurde:\n{}\n\nBitte zuerst '{}' ausfuehren.",
-            spec.app_name,
-            exe.display(),
-            spec.app_title
+        return Err(PortableError(tf(
+            "{} ist nicht installiert.\n\nErwartet wurde:\n{}\n\nBitte zuerst '{}' ausführen.",
+            "{} is not installed.\n\nExpected at:\n{}\n\nPlease run '{}' first.",
+            &[spec.app_name, &exe.display().to_string(), spec.app_title],
         )));
     }
     let config = read_config(spec, root)?;
@@ -71,7 +86,7 @@ pub fn build_command(spec: &AppSpec, root: &Path, passthrough: &[OsString]) -> R
 
     if let Some(dir) = config.get("user_data_dir").filter(|v| truthy(v)) {
         let Value::String(dir) = dir else {
-            return Err(PortableError(format!("\"user_data_dir\" in {} muss ein Text sein.", spec.config_filename)));
+            return Err(PortableError(tf("\"user_data_dir\" in {} muss ein Text sein.", "\"user_data_dir\" in {} must be a string.", &[spec.config_filename])));
         };
         let mut profile = PathBuf::from(dir);
         if !profile.is_absolute() {
@@ -91,13 +106,20 @@ pub fn build_command(spec: &AppSpec, root: &Path, passthrough: &[OsString]) -> R
         }
     }
 
-    if let Some(extra) = config.get("extra_args").filter(|v| truthy(v)) {
-        let Value::Array(items) = extra else {
-            return Err(PortableError(format!("\"extra_args\" in {} muss eine Liste sein.", spec.config_filename)));
+    let mut extra: Vec<OsString> = Vec::new();
+    if let Some(own) = config.get("extra_args").filter(|v| truthy(v)) {
+        let Value::Array(items) = own else {
+            return Err(PortableError(tf("\"extra_args\" in {} muss eine Liste sein.", "\"extra_args\" in {} must be a list.", &[spec.config_filename])));
         };
-        command.extend(items.iter().map(arg_text));
+        extra.extend(items.iter().map(arg_text));
     }
-    command.extend(passthrough.iter().cloned());
+    extra.extend(passthrough.iter().cloned());
+    // Ein selbst angegebener Parameter geht vor. Ohne Auswahl nimmt der Browser die Sprache von Windows.
+    let given = extra.iter().any(|a| a == "--lang" || a.to_string_lossy().starts_with("--lang="));
+    if let (Support::Switch, false, Wanted::Code(code)) = (support(spec), given, wanted(spec, root)) {
+        command.push(format!("--lang={code}").into());
+    }
+    command.extend(extra);
     Ok(command)
 }
 
@@ -119,6 +141,32 @@ mod tests {
 
     fn os(items: &[&str]) -> Vec<OsString> {
         items.iter().map(OsString::from).collect()
+    }
+
+    #[test]
+    fn language_switch() {
+        let base = testdir("config_language");
+        let command = |spec: &AppSpec, config: &str, args: &[&str]| -> Vec<String> {
+            let root = base.join(spec.folder_name);
+            std::fs::create_dir_all(root.join("App")).unwrap();
+            std::fs::write(root.join("App").join(spec.exe_name), b"x").unwrap();
+            std::fs::write(root.join(spec.config_filename), config).unwrap();
+            let args: Vec<OsString> = args.iter().map(Into::into).collect();
+            build_command(spec, &root, &args).unwrap()[1..].iter().map(|a| a.to_string_lossy().into_owned()).collect()
+        };
+        let none: [String; 0] = [];
+        assert_eq!(command(&BRAVE, "{}", &[]), none, "nichts gewählt");
+        let profile = format!("--user-data-dir={}", base.join("Brave").join("P").display());
+        assert_eq!(command(&BRAVE, r#"{"user_data_dir": "P", "language": "fr", "extra_args": ["-x"]}"#, &["https://a"]), [profile.as_str(), "--lang=fr", "-x", "https://a"]);
+        assert_eq!(command(&BRAVE, r#"{"language": "fr", "extra_args": ["--lang=pl"]}"#, &[]), ["--lang=pl"]);
+        assert_eq!(command(&BRAVE, r#"{"language": "fr"}"#, &["--lang=it"]), ["--lang=it"]);
+        assert_eq!(command(&BRAVE, r#"{"language": "../x"}"#, &[]), none);
+        std::fs::write(base.join("PBUject.json"), r#"{"ansicht": {"sprache": "en-US"}}"#).unwrap();
+        assert_eq!(command(&BRAVE, "{}", &[]), ["--lang=en-US"]);
+        // Mozilla und LibreWolf bekommen die Sprache nie als Parameter
+        for spec in [&crate::apps::FIREFOX, &crate::apps::LIBREWOLF] {
+            assert_eq!(command(spec, r#"{"language": "fr"}"#, &[]), none, "{}", spec.key);
+        }
     }
 
     #[test]

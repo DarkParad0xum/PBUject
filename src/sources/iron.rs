@@ -7,6 +7,7 @@
 use crate::error::{PortableError, Result};
 use crate::net::{get, head, Request, USER_AGENT};
 use crate::spec::Release;
+use frameject::i18n::t;
 use std::io::Read;
 
 const TIMEOUT_MS: u32 = 30_000;
@@ -30,8 +31,8 @@ pub fn fetch_release(url: &str) -> Result<Release> {
     let mut data = Vec::new();
     // Auch wenn der Server den Bereich nicht beachtet, wird nicht mehr gelesen
     start.take(HEAD_BYTES).read_to_end(&mut data)?;
-    let version = version(&data).ok_or_else(|| PortableError("Im Paket von Iron ist keine Version zu finden.".into()))?;
-    Ok(Release { build: version.clone(), display: version, filename: "IronPortable64.exe".into(), size, sha256: String::new(), urls: vec![url.into()] })
+    let version = version(&data).ok_or_else(|| PortableError(t("Im Paket von Iron ist keine Version zu finden.", "No version can be found in the Iron package.").into()))?;
+    Ok(Release { build: version.clone(), display: version, filename: "IronPortable64.exe".into(), size, sha256: String::new(), urls: vec![url.into()], lang: None })
 }
 
 #[cfg(test)]

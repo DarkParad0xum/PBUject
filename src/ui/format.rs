@@ -1,5 +1,7 @@
 //! Reine Textaufbereitung für die Oberfläche.
 
+use frameject::i18n::t;
+
 const MEGABYTE: f64 = 1024.0 * 1024.0;
 
 /// Längste Pfadangabe, die ungekürzt bleibt, in Zeichen.
@@ -19,7 +21,7 @@ pub fn installed_text(build: Option<&str>, display: Option<String>, present: boo
     match (build, display) {
         (Some(_), Some(display)) => display,
         (Some(build), None) => build.to_string(),
-        (None, _) if present => "unbekannt".into(),
+        (None, _) if present => t("unbekannt", "unknown").into(),
         (None, _) => "—".into(),
     }
 }

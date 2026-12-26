@@ -4,16 +4,18 @@
 use super::editor::{Change, Editor, Topic};
 use super::format::shorten_path;
 use super::model::{Model, Notice, Row};
-use super::rows::Light;
+use super::rows::{Action, Light};
 use super::settings::Settings;
 use crate::install::foreign_hint;
+use crate::language;
 use crate::sources::{Changes, Overrides};
 use crate::spec::AppSpec;
 use egui::{pos2, vec2, Align, Align2, Layout, Rect, RichText, Sense, Stroke, TextureHandle, Ui};
 use frameject::about::{About, Facts};
 use frameject::dialog::Message;
+use frameject::i18n::{self, t, tf, Lang};
 use frameject::look::Art;
-use frameject::menu::{hamburger, item, Item};
+use frameject::menu::{self, hamburger, item, Item};
 use frameject::settings::TreeWidth;
 use frameject::shot::Shot;
 use frameject::theme::{self, Palette};
@@ -26,7 +28,7 @@ pub const NAME: &str = "PBUject";
 const ROW_H: f32 = 30.0;
 /// Breite von "Start" und der Aktion rechts in der Zeile
 const START_W: f32 = 74.0;
-const ACTION_W: f32 = 122.0;
+const ACTION_W: f32 = 136.0;
 /// Pfeil links vor den Zeilen mit Kanälen, Kanäle stehen so weit eingerückt
 const ARROW_W: f32 = 16.0;
 /// Platz für "Ungoogled Chromium"
@@ -35,7 +37,8 @@ const NAME_W: f32 = 132.0;
 const HEAD_H: f32 = 24.0;
 /// Statuszeile, Balken und Knöpfe unter der Liste
 const BELOW_H: f32 = 78.0;
-const BUSY: &str = "Es läuft noch eine Installation.\n\nBitte warten, bis der Vorgang abgeschlossen ist. Ein Abbruch könnte eine unvollständige Installation hinterlassen.";
+/// Ende des Vorspanns der Lizenzen, danach kommt die Liste der Pakete
+const LICENSES_START: &str = "their texts follow below:";
 
 pub struct App {
     pub model: Model,
@@ -93,16 +96,37 @@ fn app_icon(key: &str) -> &'static [u8] {
     }
 }
 
+fn busy_text() -> &'static str {
+    t(
+        "Es läuft noch eine Installation.\n\nBitte warten, bis der Vorgang abgeschlossen ist. Ein Abbruch könnte eine unvollständige Installation hinterlassen.",
+        "An installation is still running.\n\nPlease wait until it has finished. Interrupting it could leave an incomplete installation behind.",
+    )
+}
+
+/// Der englische Vorspann steht schon in der Datei, der deutsche kommt an seine Stelle.
+fn licenses() -> String {
+    let all = include_str!("../../assets/LIZENZEN.txt");
+    match all.split_once(LICENSES_START).filter(|_| i18n::lang() == Lang::De) {
+        Some((_, packages)) => include_str!("../../assets/lizenzen-kopf-de.txt").trim_end().to_string() + packages,
+        None => all.into(),
+    }
+}
+
 /// Zeichen und Farbe zum Stand, dazu der Text für Maus und Vorlesen.
 fn mark(light: Light, pal: &Palette) -> (Mark, egui::Color32, &'static str) {
     match light {
-        Light::Unknown => (Mark::Off, pal.text_weak, "Stand unbekannt oder neuer als angeboten"),
-        Light::Current => (Mark::On, pal.ok, "Aktuell"),
-        Light::Outdated => (Mark::Half, pal.danger, "Update verfügbar"),
-        Light::Missing => (Mark::Off, pal.warn, "Noch nicht installiert"),
-        Light::Failed => (Mark::Bad, pal.danger, "Prüfung fehlgeschlagen"),
-        Light::Foreign => (Mark::Bad, pal.warn, "Im Ordner liegt noch Ungoogled Chromium"),
+        Light::Unknown => (Mark::Off, pal.text_weak, t("Stand unbekannt oder neuer als angeboten", "Status unknown or newer than offered")),
+        Light::Current => (Mark::On, pal.ok, t("Aktuell", "Up to date")),
+        Light::Outdated => (Mark::Half, pal.danger, t("Update verfügbar", "Update available")),
+        Light::Missing => (Mark::Off, pal.warn, t("Noch nicht installiert", "Not installed yet")),
+        Light::Failed => (Mark::Bad, pal.danger, t("Prüfung fehlgeschlagen", "Check failed")),
+        Light::Foreign => (Mark::Bad, pal.warn, t("Im Ordner liegt noch Ungoogled Chromium", "The folder still contains Ungoogled Chromium")),
     }
+}
+
+/// Der englische Name steht dabei: gesucht wird der Punkt von jemandem, der die eingestellte Sprache nicht spricht.
+fn language_label() -> &'static str {
+    t("Sprache (Language)", "Language (Sprache)")
 }
 
 fn action_art(row: &Row) -> Art {
@@ -161,17 +185,25 @@ impl App {
             "ueber" => self.show_about = true,
             "theme" | "groesse" => {
                 self.open_menu = true;
-                frameject::menu::hold_open(ctx, if name == "theme" { "Themes" } else { "Schriftgröße" });
+                frameject::menu::hold_open(ctx, if name == "theme" { "Themes" } else { t("Schriftgröße", "Font size") });
             }
             "menue" => self.open_menu = true,
-            "quellen" | "ordner" => {
-                self.open_editor(if name == "quellen" { Topic::Sources } else { Topic::Folders });
+            "sprache" => {
+                self.open_menu = true;
+                frameject::menu::hold_open(ctx, language_label());
+            }
+            "quellen" | "ordner" | "browsersprache" => {
+                self.open_editor(match name {
+                    "quellen" => Topic::Sources,
+                    "ordner" => Topic::Folders,
+                    _ => Topic::Languages,
+                });
                 if let Some(e) = &mut self.editor {
-                    e.select(1);
+                    e.select(super::arg("--zeile").parse().unwrap_or(1));
                 }
             }
-            "fehler" => self.model.notices.push_back(Notice { error: true, text: "Opera:\n\nDie Prüfsumme der heruntergeladenen Datei stimmt nicht.".into() }),
-            "beenden" => self.message = Some(Message::info(self.title.as_str(), BUSY).icon(Art::Warning)),
+            "fehler" => self.model.notices.push_back(Notice { error: true, text: t("Opera:\n\nDie Prüfsumme der heruntergeladenen Datei stimmt nicht.", "Opera:\n\nThe checksum of the downloaded file does not match.").into() }),
+            "beenden" => self.message = Some(Message::info(self.title.as_str(), busy_text()).icon(Art::Warning)),
             _ => {}
         }
     }
@@ -198,7 +230,7 @@ impl App {
         let result = all.save(&self.file);
         match &result {
             Ok(()) => self.model.set_overrides(all),
-            Err(e) => self.model.notices.push_back(Notice { error: true, text: format!("Die Downloadquellen konnten nicht gespeichert werden:\n\n{e}") }),
+            Err(e) => self.model.notices.push_back(Notice { error: true, text: tf("Die Downloadquellen konnten nicht gespeichert werden:\n\n{}", "The download sources could not be saved:\n\n{}", &[&e.to_string()]) }),
         }
         result.is_ok()
     }
@@ -222,19 +254,32 @@ impl App {
         view::themes_menu(ui, &mut s.look);
         view::font_menu(ui, &mut s.font, &fonts::UI_FONTS);
         view::size_menu(ui, &mut s.size);
+        menu::submenu(ui, Art::Language, language_label(), true, |ui| {
+            for (lang, name) in [(Lang::De, "Deutsch"), (Lang::En, "English")] {
+                let icon = (i18n::lang() == lang).then_some(Art::Check);
+                if Item::new(icon, name).show(ui) {
+                    s.language = Some(lang);
+                }
+            }
+        });
         ui.separator();
-        let wait = self.model.busy.then_some("Erst die laufende Installation abwarten.");
-        for topic in [Topic::Sources, Topic::Folders] {
+        let wait = self.model.busy.then_some(t("Erst die laufende Installation abwarten.", "Wait for the running installation first."));
+        for topic in [Topic::Languages, Topic::Sources, Topic::Folders] {
             if Item::new(topic.art(), topic.title()).why(wait).show(ui) {
                 self.open_editor(topic);
             }
         }
         ui.separator();
-        if item(ui, Art::Info, "Über PBUject") {
+        if item(ui, Art::Info, t("Über PBUject", "About PBUject")) {
             self.show_about = true;
         }
         if self.settings != before {
             self.save();
+        }
+        // Erst speichern: Browser und Starter lesen die Wahl aus der Datei
+        if let Some(lang) = self.settings.language.filter(|_| self.settings.language != before.language) {
+            i18n::set_lang(lang);
+            self.model.ui_language_changed();
         }
     }
 
@@ -261,9 +306,9 @@ impl App {
         let head = Rect::from_min_size(area.min + vec2(1.0, 1.0), vec2(area.width() - 2.0, HEAD_H - 1.0));
         ui.painter().rect_filled(head, 0.0, pal.grid_header);
         ui.painter().hline(head.x_range(), head.bottom(), Stroke::new(1.0, pal.grid_line));
-        line(ui, Rect::from_x_y_ranges(x_name..=x_installed - value_w, head.y_range()), Align2::LEFT_CENTER, "Anwendung", small.clone(), pal.text_weak);
-        line(ui, Rect::from_x_y_ranges(x_installed - value_w..=x_installed, head.y_range()), Align2::RIGHT_CENTER, "installiert", small.clone(), pal.text_weak);
-        line(ui, Rect::from_x_y_ranges(x_installed..=x_available, head.y_range()), Align2::RIGHT_CENTER, "verfügbar", small, pal.text_weak);
+        line(ui, Rect::from_x_y_ranges(x_name..=x_installed - value_w, head.y_range()), Align2::LEFT_CENTER, t("Anwendung", "Application"), small.clone(), pal.text_weak);
+        line(ui, Rect::from_x_y_ranges(x_installed - value_w..=x_installed, head.y_range()), Align2::RIGHT_CENTER, t("installiert", "installed"), small.clone(), pal.text_weak);
+        line(ui, Rect::from_x_y_ranges(x_installed..=x_available, head.y_range()), Align2::RIGHT_CENTER, t("verfügbar", "available"), small, pal.text_weak);
 
         let (mut start, mut act, mut toggle) = (None, None, None);
         let list = Rect::from_min_max(pos2(head.left(), head.bottom() + 1.0), area.max - vec2(1.0, 1.0));
@@ -282,7 +327,7 @@ impl App {
                 if self.model.has_channels(i) {
                     let open = self.model.is_open(i);
                     let at = Rect::from_min_size(r.min, vec2(ARROW_W + 4.0, ROW_H));
-                    let label = format!("{}: Kanäle {}", row.spec.short_name, if open { "ausblenden" } else { "anzeigen" });
+                    let label = if open { tf("{}: Kanäle ausblenden", "{}: hide channels", &[row.spec.short_name]) } else { tf("{}: Kanäle anzeigen", "{}: show channels", &[row.spec.short_name]) };
                     let resp = ui.interact(at, ui.scope_id().with(("pfeil", i)), Sense::click()).on_hover_text(&label);
                     name_button(&resp, &label);
                     let color = if resp.hovered() || resp.has_focus() { pal.text } else { pal.text_weak };
@@ -304,12 +349,18 @@ impl App {
                 line(ui, Rect::from_x_y_ranges(x_name + shift..=x_installed - value_w + 12.0, r.y_range()), Align2::LEFT_CENTER, row.spec.short_name, body.clone(), pal.text);
                 line(ui, Rect::from_x_y_ranges(x_installed - value_w..=x_installed, r.y_range()), Align2::RIGHT_CENTER, &row.installed, body.clone(), pal.text);
                 let offer = if row.view.needs_update { pal.text } else { pal.text_weak };
-                line(ui, Rect::from_x_y_ranges(x_installed..=x_available, r.y_range()), Align2::RIGHT_CENTER, &row.available, body.clone(), offer);
+                let available = if row.view.light == Light::Failed { t("Fehler", "Error") } else { &row.available };
+                line(ui, Rect::from_x_y_ranges(x_installed..=x_available, r.y_range()), Align2::RIGHT_CENTER, available, body.clone(), offer);
                 let info = ui.interact(Rect::from_x_y_ranges(r.left() + ARROW_W + 4.0..=x_start - 8.0, r.y_range()), ui.scope_id().with(("zeile", i)), Sense::hover());
-                let spoken = format!("{}: {text}, installiert {}, verfügbar {}", row.spec.app_name, row.installed, row.available);
+                let text = row.error.as_ref().map_or(text.to_string(), |e| format!("{text}. {e}"));
+                let spoken = tf("{}: {}, installiert {}, verfügbar {}", "{}: {}, installed {}, available {}", &[row.spec.app_name, text.trim_end_matches('.'), &row.installed, available]);
                 info.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &spoken));
                 info.on_hover_text(match row.view.light {
                     Light::Foreign => foreign_hint(row.spec),
+                    _ if row.view.action == Action::SwitchLanguage => {
+                        let name = |code: Option<&String>| code.map(|c| language::name(c)).unwrap_or_default();
+                        tf("Installiert: {}\nGewünscht: {}", "Installed: {}\nWanted: {}", &[&name(row.lang.as_ref()), &name(row.release.as_ref().and_then(|r| r.lang.as_ref()))])
+                    }
                     _ => format!("{}\n{text}", row.spec.heading),
                 });
 
@@ -322,7 +373,7 @@ impl App {
                 if button(ui, x_start, START_W, Art::Play, "Start", row.present && !self.model.busy) {
                     start = Some(i);
                 }
-                if button(ui, x_action, ACTION_W, action_art(row), row.view.action, row.view.action_enabled && !self.model.busy) {
+                if button(ui, x_action, ACTION_W, action_art(row), row.view.action.text(), row.view.action_enabled && !self.model.busy) {
                     act = Some(i);
                 }
             }
@@ -368,11 +419,11 @@ impl App {
         let pal = theme::current(ui.ctx());
         let free = !self.model.busy;
         ui.horizontal(|ui| {
-            if icon_button(ui, Art::Refresh, "Neu prüfen", free).clicked() {
+            if icon_button(ui, Art::Refresh, t("Neu prüfen", "Check again"), free).clicked() {
                 self.model.check();
             }
             let several = !self.model.single || self.model.has_channels(0);
-            if several && icon_button(ui, Art::Download, "Alle aktualisieren", free && self.model.pending() > 0).clicked() {
+            if several && icon_button(ui, Art::Download, t("Alle aktualisieren", "Update all"), free && self.model.pending() > 0).clicked() {
                 self.model.update_all();
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -391,13 +442,13 @@ impl App {
     fn dialogs(&mut self, ctx: &egui::Context) {
         if self.show_about {
             let single = self.model.rows.first().filter(|_| self.model.single).map(|r| r.spec.app_name);
-            let what = single.map_or("Portable Browser starten und aktuell halten".into(), |n| format!("Hält {n} in diesem Ordner aktuell"));
+            let what = single.map_or(t("Portable Browser starten und aktuell halten", "Start portable browsers and keep them up to date").into(), |n| tf("Hält {} in diesem Ordner aktuell", "Keeps {} in this folder up to date", &[n]));
             let facts = Facts {
                 name: NAME.into(),
                 version: env!("CARGO_PKG_VERSION").into(),
                 lines: vec![what],
-                details: vec![format!("Ordner: {}", self.root.display()), format!("Einstellungen: {}", self.file.display())],
-                licenses: include_str!("../../assets/LIZENZEN.txt").into(),
+                details: vec![tf("Ordner: {}", "Folder: {}", &[&self.root.display().to_string()]), tf("Einstellungen: {}", "Settings: {}", &[&self.file.display().to_string()])],
+                licenses: licenses(),
                 ..Default::default()
             };
             let status = self.model.status.clone();
@@ -406,7 +457,7 @@ impl App {
                 ui.add_space(8.0);
                 ui.label(status);
                 ui.add_space(8.0);
-                ui.label(RichText::new(format!("Ordner: {root}")).color(theme::current(ui.ctx()).text_weak));
+                ui.label(RichText::new(tf("Ordner: {}", "Folder: {}", &[&root])).color(theme::current(ui.ctx()).text_weak));
             });
         }
         if let Some(mut editor) = self.editor.take() {
@@ -421,6 +472,7 @@ impl App {
             let saved = match change {
                 Some(Change::Sources(new)) => self.save_sources(new),
                 Some(Change::Folders(new)) => self.model.set_folders(&new),
+                Some(Change::Languages(new)) => self.model.set_languages(&new),
                 None => true,
             };
             if applied && saved {
@@ -453,7 +505,7 @@ impl frameject::window::WindowApp for App {
             // Nicht mitten in einer Installation, außer Windows meldet sich ab
             if self.model.busy && self.shot.is_none() && !frameject::window::session_ending() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                self.message = Some(Message::info(self.title.as_str(), BUSY).icon(Art::Warning));
+                self.message = Some(Message::info(self.title.as_str(), busy_text()).icon(Art::Warning));
                 return;
             }
             // Hier merken: bei `on_exit` ist das Fenster schon auf dem Weg nach draußen

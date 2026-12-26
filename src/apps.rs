@@ -100,7 +100,7 @@ pub static CHROMIUM: AppSpec = AppSpec {
     key: "chromium-stable",
     folder_name: "Chromium",
     app_title: "Chromium Portable Updater",
-    heading: "Chromium  ·  Stable  ·  x64  ·  Build von Hibbiki",
+    heading: "Chromium  ·  Stable  ·  x64  ·  Hibbiki",
     app_name: "Chromium",
     short_name: "Chromium",
     exe_name: "chrome.exe",
@@ -219,25 +219,25 @@ const FIREFOX_BASE: AppSpec = AppSpec {
     short_name: "Firefox",
     exe_name: "firefox.exe",
     state_filename: "firefox-portable.json",
-    source: Source { kind: Kind::Mozilla, fields: &mozilla_fields("https://download.mozilla.org/?product=firefox-latest&os=win64&lang=de", FIREFOX_SUMS) },
+    source: Source { kind: Kind::Mozilla, fields: &mozilla_fields("https://download.mozilla.org/?product=firefox-latest&os=win64&lang={lang}", FIREFOX_SUMS) },
     profile_style: ProfileStyle::Mozilla,
     ..BASE
 };
 pub static FIREFOX: AppSpec = FIREFOX_BASE;
 pub static FIREFOX_BETA: AppSpec = channel!(FIREFOX_BASE, "firefox-beta", "Firefox", "Beta", "Mozilla Firefox",
-    Source { kind: Kind::Mozilla, fields: &mozilla_fields("https://download.mozilla.org/?product=firefox-beta-latest&os=win64&lang=de", FIREFOX_SUMS) });
+    Source { kind: Kind::Mozilla, fields: &mozilla_fields("https://download.mozilla.org/?product=firefox-beta-latest&os=win64&lang={lang}", FIREFOX_SUMS) });
 pub static FIREFOX_DEVEDITION: AppSpec = channel!(FIREFOX_BASE, "firefox-devedition", "Firefox", "Developer Edition", "Mozilla Firefox",
     Source {
         kind: Kind::Mozilla,
         fields: &mozilla_fields(
-            "https://download.mozilla.org/?product=firefox-devedition-latest&os=win64&lang=de",
+            "https://download.mozilla.org/?product=firefox-devedition-latest&os=win64&lang={lang}",
             "https://ftp.mozilla.org/pub/devedition/releases/{version}/SHA256SUMS",
         ),
     });
 pub static FIREFOX_NIGHTLY: AppSpec = channel!(FIREFOX_BASE, "firefox-nightly", "Firefox", "Nightly", "Mozilla Firefox",
     Source { kind: Kind::MozillaNightly, fields: &nightly_fields("https://download-installer.cdn.mozilla.net/pub/firefox/nightly/latest-mozilla-central-l10n/") });
 pub static FIREFOX_ESR: AppSpec = channel!(FIREFOX_BASE, "firefox-esr", "Firefox", "ESR", "Mozilla Firefox",
-    Source { kind: Kind::Mozilla, fields: &mozilla_fields("https://download.mozilla.org/?product=firefox-esr-latest-ssl&os=win64&lang=de", FIREFOX_SUMS) });
+    Source { kind: Kind::Mozilla, fields: &mozilla_fields("https://download.mozilla.org/?product=firefox-esr-latest-ssl&os=win64&lang={lang}", FIREFOX_SUMS) });
 
 pub static LIBREWOLF: AppSpec = AppSpec {
     key: "librewolf",
@@ -264,7 +264,7 @@ const THUNDERBIRD_BASE: AppSpec = AppSpec {
     exe_name: "thunderbird.exe",
     state_filename: "thunderbird-portable.json",
     // Mozilla schreibt den Produktnamen hier groß, bei ESR klein
-    source: Source { kind: Kind::Mozilla, fields: &mozilla_fields("https://download.mozilla.org/?product=Thunderbird-latest&os=win64&lang=de", THUNDERBIRD_SUMS) },
+    source: Source { kind: Kind::Mozilla, fields: &mozilla_fields("https://download.mozilla.org/?product=Thunderbird-latest&os=win64&lang={lang}", THUNDERBIRD_SUMS) },
     profile_style: ProfileStyle::Mozilla,
     // Verhindert, dass ein bereits laufendes Thunderbird die Anfrage übernimmt.
     default_extra_args: &["-no-remote"],
@@ -272,11 +272,11 @@ const THUNDERBIRD_BASE: AppSpec = AppSpec {
 };
 pub static THUNDERBIRD: AppSpec = THUNDERBIRD_BASE;
 pub static THUNDERBIRD_BETA: AppSpec = channel!(THUNDERBIRD_BASE, "thunderbird-beta", "Thunderbird", "Beta", "Mozilla Thunderbird",
-    Source { kind: Kind::Mozilla, fields: &mozilla_fields("https://download.mozilla.org/?product=Thunderbird-beta-latest&os=win64&lang=de", THUNDERBIRD_SUMS) });
+    Source { kind: Kind::Mozilla, fields: &mozilla_fields("https://download.mozilla.org/?product=Thunderbird-beta-latest&os=win64&lang={lang}", THUNDERBIRD_SUMS) });
 pub static THUNDERBIRD_DAILY: AppSpec = channel!(THUNDERBIRD_BASE, "thunderbird-daily", "Thunderbird", "Daily", "Mozilla Thunderbird",
     Source { kind: Kind::MozillaNightly, fields: &nightly_fields("https://download-installer.cdn.mozilla.net/pub/thunderbird/nightly/latest-comm-central-l10n/") });
 pub static THUNDERBIRD_ESR: AppSpec = channel!(THUNDERBIRD_BASE, "thunderbird-esr", "Thunderbird", "ESR", "Mozilla Thunderbird",
-    Source { kind: Kind::Mozilla, fields: &mozilla_fields("https://download.mozilla.org/?product=thunderbird-esr-latest&os=win64&lang=de", THUNDERBIRD_SUMS) });
+    Source { kind: Kind::Mozilla, fields: &mozilla_fields("https://download.mozilla.org/?product=thunderbird-esr-latest&os=win64&lang={lang}", THUNDERBIRD_SUMS) });
 
 /// Eine Hauptzeile und die Kanäle unter ihrem Pfeil.
 pub struct Family {

@@ -15,6 +15,7 @@ pub mod opera;
 pub use fields::*;
 
 use crate::error::{PortableError, Result};
+use frameject::i18n::{t, tf};
 
 /// Prüft eine von der Quelle gelieferte SHA-256-Prüfsumme.
 ///
@@ -23,14 +24,19 @@ use crate::error::{PortableError, Result};
 /// ein Hash, den der Downloader nie bestätigen könnte, oder Müll wie eine
 /// HTML-Fehlerseite, und darf nicht stillschweigend als "kein Hash" gelten.
 pub fn normalize_sha256(text: &str) -> Result<String> {
-    let t = text.trim();
-    if t.is_empty() {
+    let sum = text.trim();
+    if sum.is_empty() {
         return Ok(String::new());
     }
-    if t.len() == 64 && t.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Ok(t.to_ascii_lowercase());
+    if sum.len() == 64 && sum.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Ok(sum.to_ascii_lowercase());
     }
-    Err(PortableError("Die Quelle nennt eine ungültige SHA-256-Prüfsumme.".into()))
+    Err(PortableError(t("Die Quelle nennt eine ungültige SHA-256-Prüfsumme.", "The source gives an invalid SHA-256 checksum.").into()))
+}
+
+/// Der Hersteller bietet diese Ausgabe nicht in der gewünschten Sprache an.
+fn no_language(code: &str) -> PortableError {
+    PortableError(tf("Diese Ausgabe gibt es nicht in der Sprache {}.", "This edition is not available in {}.", &[&crate::language::name(code)]))
 }
 
 #[cfg(test)]

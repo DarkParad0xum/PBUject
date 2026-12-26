@@ -2,8 +2,10 @@
 
 use crate::config::build_command;
 use crate::error::{PortableError, Result};
+use crate::language;
 use crate::spec::AppSpec;
 use crate::sys::{message_box, MbKind};
+use frameject::i18n::tf;
 use std::ffi::OsString;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::os::windows::process::CommandExt;
@@ -45,13 +47,15 @@ pub fn launch(spec: &AppSpec, root: &Path, passthrough: &[OsString]) -> Result<(
         .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
         .spawn()
         .map(|_| ())
-        .map_err(|e| PortableError(format!("{} konnte nicht gestartet werden:\n{}", spec.app_name, e)))
+        .map_err(|e| PortableError(tf("{} konnte nicht gestartet werden:\n{}", "{} could not be started:\n{}", &[spec.app_name, &e.to_string()])))
 }
 
 /// Einstiegspunkt der Launcher-Programme. Rückgabe ist der Exit-Code.
 pub fn launcher_main(spec: &AppSpec) -> i32 {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-    match launch(spec, &app_root(), &args) {
+    let root = app_root();
+    language::apply(&language::settings_file(&root, true));
+    match launch(spec, &root, &args) {
         Ok(()) => 0,
         Err(e) => {
             message_box(spec.app_name, &e.0, MbKind::Error);

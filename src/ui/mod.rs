@@ -1,7 +1,7 @@
 //! Oberfläche aus Frameject (`vendor/frameject`), gemeinsam für die Übersicht und die Einzel-Updater.
 //!
-//! Bildschirmfoto mit Beispieldaten, ohne Netz: `--screenshot <png> [--dialog ueber|theme|menue|fehler|beenden|quellen|ordner]
-//! [--stand laden|download|aktuell|offen] [--set "modus=Dark;theme=nord;schrift=Segoe UI;verlauf=nein"]`.
+//! Bildschirmfoto mit Beispieldaten, ohne Netz: `--screenshot <png> [--dialog ueber|theme|menue|fehler|beenden|quellen|ordner|sprache|browsersprache]
+//! [--stand laden|download|aktuell|offen|sprache] [--zeile <n>] [--set "modus=Dark;theme=nord;schrift=Segoe UI;verlauf=nein;sprache=en-US"]`.
 
 mod app;
 mod editor;
@@ -10,10 +10,12 @@ mod model;
 mod rows;
 mod settings;
 
+use crate::language;
 use crate::launch::app_root;
 use crate::sources::Overrides;
 use crate::spec::AppSpec;
 use crate::sys::{message_box, MbKind};
+use frameject::i18n::{t, tf};
 use frameject::placement::Place;
 use frameject::shot::Shot;
 use frameject::window::{self, WindowOptions};
@@ -56,11 +58,14 @@ pub fn run(spec: Option<&'static AppSpec>) -> i32 {
     let crashes = crash_dir();
     frameject::crash::install(concat!("PBUject ", env!("CARGO_PKG_VERSION")), &crashes);
     let root = if shot.is_some() { PathBuf::from(if spec.is_some() { r"D:\Browser\Edge" } else { r"D:\Browser" }) } else { app_root() };
-    let file = settings::path(&root, spec.is_some());
+    let file = language::settings_file(&root, spec.is_some());
     let mut settings = if shot.is_some() { Settings::default() } else { Settings::load(&file, spec.map_or("uebersicht", |s| s.key)) };
     for (name, value) in arg("--set").split(';').filter_map(|p| p.split_once('=')) {
         settings.set(name, value);
     }
+    // Fotos sollen auf jedem Rechner gleich aussehen
+    let windows = if shot.is_some() { "de-DE".into() } else { language::windows() };
+    frameject::i18n::set_lang(language::ui_language(settings.language, &windows));
     let title = spec.map_or(app::NAME, |s| s.app_title);
     let options = WindowOptions {
         title: title.into(),
@@ -71,7 +76,7 @@ pub fn run(spec: Option<&'static AppSpec>) -> i32 {
         icon: Some(icon()),
         screenshot_mode: shot.is_some(),
         dark: Some(settings.look.palette().dark),
-        closing_text: "Es läuft noch eine Installation.".into(),
+        closing_text: t("Es läuft noch eine Installation.", "An installation is still running.").into(),
         ..Default::default()
     };
     let result = window::run(options, move |ctx, hwnd| {
@@ -95,7 +100,7 @@ pub fn run(spec: Option<&'static AppSpec>) -> i32 {
         if demo {
             app.open(ctx, &arg("--dialog"));
         } else if let Some(c) = frameject::crash::take(&crashes).pop() {
-            app.say(format!("Beim letzten Mal ist ein Fehler aufgetreten. Bericht: {}", c.path.display()));
+            app.say(tf("Beim letzten Mal ist ein Fehler aufgetreten. Bericht: {}", "An error occurred last time. Report: {}", &[&c.path.display().to_string()]));
         }
         Box::new(app)
     });

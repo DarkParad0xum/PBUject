@@ -3,6 +3,7 @@
 use crate::error::{PortableError, Result};
 use crate::extract::walk_files;
 use crate::sys::wide;
+use frameject::i18n::tf;
 use std::path::Path;
 use windows_sys::Win32::Security::Cryptography::{CertGetNameStringW, CERT_NAME_SIMPLE_DISPLAY_TYPE};
 use windows_sys::Win32::Security::WinTrust::{
@@ -69,12 +70,15 @@ pub fn check_all(dir: &Path, expected: &str) -> Result<()> {
         own |= found.as_deref() == Some(expected);
         if !found.as_deref().is_some_and(|n| n == expected || n == MICROSOFT) {
             let name = path.strip_prefix(dir).unwrap_or(path).display();
-            let what = found.map_or("hat keine gültige digitale Signatur".into(), |n| format!("ist von '{n}' signiert statt von '{expected}'"));
-            return Err(PortableError(format!("'{name}' {what}.\nEs wurde nichts installiert.")));
+            let name = name.to_string();
+            return Err(PortableError(match found {
+                None => tf("'{}' hat keine gültige digitale Signatur.\nEs wurde nichts installiert.", "'{}' has no valid digital signature.\nNothing was installed.", &[&name]),
+                Some(n) => tf("'{}' ist von '{}' signiert statt von '{}'.\nEs wurde nichts installiert.", "'{}' is signed by '{}' instead of '{}'.\nNothing was installed.", &[&name, &n, expected]),
+            }));
         }
     }
     if !own {
-        return Err(PortableError(format!("Im Paket ist nichts von '{expected}' signiert.\nEs wurde nichts installiert.")));
+        return Err(PortableError(tf("Im Paket ist nichts von '{}' signiert.\nEs wurde nichts installiert.", "Nothing in the package is signed by '{}'.\nNothing was installed.", &[expected])));
     }
     Ok(())
 }

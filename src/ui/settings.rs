@@ -2,12 +2,11 @@
 //! Einzel-Updater nimmt die Datei der Übersicht eine Ebene höher, wenn es sie gibt.
 
 use crate::json_out::{read_object as read, update_object};
+use frameject::i18n::{lang_setting, Lang};
 use frameject::placement::Place;
 use frameject::theme::{Choice, ThemeMode};
 use serde_json::{Map, Value};
-use std::path::{Path, PathBuf};
-
-const FILE: &str = "PBUject.json";
+use std::path::Path;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -16,6 +15,8 @@ pub struct Settings {
     /// Schriftgröße in Prozent
     pub size: u32,
     pub place: Option<Place>,
+    /// Im Menü gewählte Sprache, ohne Auswahl entscheidet Windows
+    pub language: Option<Lang>,
     /// Aufgeklappte Zeilen der Übersicht, mit Komma getrennt
     pub open: String,
     /// Gezogene Breite des Baums in "Downloadquellen" und "Ordner"
@@ -24,14 +25,8 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { look: Choice::default(), font: frameject::fonts::UI_FONTS[0].into(), size: frameject::view::STANDARD_SIZE, place: None, open: String::new(), tree: None }
+        Settings { look: Choice::default(), font: frameject::fonts::UI_FONTS[0].into(), size: frameject::view::STANDARD_SIZE, place: None, language: None, open: String::new(), tree: None }
     }
-}
-
-/// Datei für die Übersicht in `root` oder den Einzel-Updater in dessen Unterordner.
-pub fn path(root: &Path, single: bool) -> PathBuf {
-    let shared = root.parent().filter(|_| single).filter(|p| p.join(FILE).is_file() || p.join("PBUject.exe").is_file());
-    shared.unwrap_or(root).join(FILE)
 }
 
 impl Settings {
@@ -56,6 +51,7 @@ impl Settings {
             "modus" => self.look.mode = ThemeMode::from_setting(value),
             "theme" => self.look.set_look(value),
             "verlauf" => self.look.gloss = value == "ja",
+            "sprache" => self.language = crate::language::from_setting(value),
             "offen" => self.open = value.into(),
             "baum" => self.tree = value.parse().ok(),
             "schrift" => self.font = value.into(),
@@ -64,13 +60,15 @@ impl Settings {
         }
     }
 
-    fn view(&self) -> [(&'static str, Value); 7] {
+    /// `Null`: nichts zu speichern
+    fn view(&self) -> [(&'static str, Value); 8] {
         [
             ("modus", Value::from(self.look.mode.setting())),
             ("theme", Value::from(self.look.look_setting())),
             ("verlauf", Value::from(self.look.gloss)),
             ("schrift", Value::from(self.font.as_str())),
             ("schriftgroesse", Value::from(self.size.to_string())),
+            ("sprache", self.language.map_or(Value::Null, |l| lang_setting(l).into())),
             ("offen", Value::from(self.open.as_str())),
             ("baum", Value::from(self.tree.map(|w| w.to_string()).unwrap_or_default())),
         ]
@@ -89,7 +87,7 @@ impl Settings {
         update_object(path, |all| {
             let view = object(all, "ansicht");
             for ((name, value), (_, old)) in self.view().into_iter().zip(before.view()) {
-                if value != old || view.get(name).is_none() {
+                if !value.is_null() && (value != old || view.get(name).is_none()) {
                     view[name] = value;
                 }
             }
@@ -107,7 +105,7 @@ mod tests {
 
     #[test]
     fn round_trip_keeps_other_windows() {
-        let path = testdir("settings_round").join(FILE);
+        let path = testdir("settings_round").join("PBUject.json");
         assert_eq!(Settings::load(&path, "brave"), Settings::default(), "ohne Datei");
         let mut s = Settings { place: Place::parse("10:20:600:400:96"), font: "Segoe UI".into(), size: 125, open: "brave,edge".into(), tree: Some(240.0), ..Default::default() };
         s.look = Choice::new(ThemeMode::Dark, "papier fjord", false);
@@ -124,18 +122,14 @@ mod tests {
         changed.save(&path, "uebersicht", &s).unwrap();
         Settings { font: "Tahoma".into(), ..b }.save(&path, "brave", &before).unwrap();
         assert_eq!(Settings::load(&path, "uebersicht"), Settings { font: "Tahoma".into(), ..changed });
+        // Die Sprache steht erst nach einer Auswahl da, und ein anderes Fenster setzt sie nicht zurück
+        let text = || std::fs::read_to_string(&path).unwrap();
+        assert!(!text().contains("sprache"));
+        let old = Settings::load(&path, "uebersicht");
+        Settings { language: Some(Lang::En), ..old.clone() }.save(&path, "uebersicht", &old).unwrap();
+        Settings { size: 100, ..old.clone() }.save(&path, "brave", &old).unwrap();
+        assert_eq!((Settings::load(&path, "brave").language, crate::language::chosen_ui(&path)), (Some(Lang::En), Some(Lang::En)));
         std::fs::write(&path, "kaputt").unwrap();
         assert_eq!(Settings::load(&path, "brave"), Settings::default());
-    }
-
-    #[test]
-    fn single_shares_the_file_above() {
-        let base = testdir("settings_path");
-        let brave = base.join("Brave");
-        std::fs::create_dir_all(&brave).unwrap();
-        assert_eq!(path(&brave, true), brave.join(FILE), "Ordner einzeln weitergegeben");
-        std::fs::write(base.join("PBUject.exe"), b"").unwrap();
-        assert_eq!(path(&brave, true), base.join(FILE));
-        assert_eq!(path(&base, false), base.join(FILE));
     }
 }

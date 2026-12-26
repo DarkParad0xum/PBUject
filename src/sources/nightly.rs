@@ -1,11 +1,12 @@
 //! Firefox Nightly und Thunderbird Daily, direkt aus Mozillas Verzeichnis.
 //!
-//! Die Weiterleitung unter download.mozilla.org liefert Daily nur auf Englisch, die deutschen
-//! Fassungen liegen in den `-l10n`-Verzeichnissen. Dort steht je Datei eine `.checksums` daneben.
+//! Die Weiterleitung unter download.mozilla.org liefert Daily nur auf Englisch, alle Sprachen
+//! liegen in den `-l10n`-Verzeichnissen. Dort steht je Datei eine `.checksums` daneben.
 //!
 //! Die Versionsnummer (`164.0a1`) bleibt wochenlang gleich, gebaut wird täglich. Zur Kennung gehört
 //! deshalb der Zeitpunkt, zu dem der Installer hochgeladen wurde.
 
+use frameject::i18n::tf;
 use super::mozilla::percent_decode;
 use super::normalize_sha256;
 use crate::error::{PortableError, Result};
@@ -13,18 +14,22 @@ use crate::net::{get, head, read_all, Request, USER_AGENT};
 use crate::spec::Release;
 use crate::version::version_key;
 
-const SUFFIX: &str = ".de.win64.installer.exe";
 const TIMEOUT_MS: u32 = 30_000;
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/// Dateiname und Version des neuesten deutschen x64-Installers.
-fn newest_installer(html: &str) -> Option<(String, String)> {
+fn suffix(lang: &str) -> String {
+    format!(".{lang}.win64.installer.exe")
+}
+
+/// Dateiname und Version des neuesten x64-Installers in dieser Sprache.
+fn newest_installer(html: &str, lang: &str) -> Option<(String, String)> {
+    let suffix = suffix(lang);
     html.split("href=\"")
         .skip(1)
         .filter_map(|part| part.split('"').next())
         .map(|link| percent_decode(link.rsplit('/').next().unwrap_or_default()))
         .filter_map(|name| {
-            let version = name.strip_suffix(SUFFIX)?.split_once('-')?.1.to_string();
+            let version = name.strip_suffix(&suffix)?.split_once('-')?.1.to_string();
             (!version_key(&version).is_empty()).then_some((name, version))
         })
         .max_by_key(|(_, version)| version_key(version))
@@ -55,21 +60,24 @@ fn find_sha256(checksums: &str, filename: &str) -> Result<String> {
 }
 
 fn build(filename: String, version: &str, last_modified: &str, size: u64, checksums: &str, url: String) -> Result<Release> {
-    let (id, day) = stamp(last_modified).ok_or_else(|| PortableError(format!("Zu {filename} fehlt das Datum.")))?;
+    let (id, day) = stamp(last_modified).ok_or_else(|| PortableError(tf("Zu {} fehlt das Datum.", "The date for {} is missing.", &[&filename])))?;
     let sha256 = find_sha256(checksums, &filename)?;
-    Ok(Release { build: format!("{version}-{id}"), display: format!("{version} ({day})"), filename, size, sha256, urls: vec![url] })
+    Ok(Release { build: format!("{version}-{id}"), display: format!("{version} ({day})"), filename, size, sha256, urls: vec![url], lang: None })
 }
 
-pub fn fetch_release(dir: &str) -> Result<Release> {
+pub fn fetch_release(dir: &str, lang: &str) -> Result<Release> {
     let req = Request { user_agent: USER_AGENT, headers: &[], timeout_ms: TIMEOUT_MS };
     let text = |url: &str| -> Result<String> { Ok(String::from_utf8_lossy(&read_all(get(url, &req)?)?).into_owned()) };
     let dir = dir.trim_end_matches('/');
     let html = text(&format!("{dir}/"))?;
-    let (filename, version) = newest_installer(&html).ok_or_else(|| PortableError(format!("Im Verzeichnis liegt kein Installer mit der Endung {SUFFIX}.")))?;
+    let (filename, version) = newest_installer(&html, lang).ok_or_else(|| {
+        // Der Rest des Verzeichnisses stimmt, nur diese Sprache fehlt
+        if newest_installer(&html, "en-US").is_some() { super::no_language(lang) } else { PortableError(tf("Im Verzeichnis liegt kein Installer mit der Endung {}.", "The directory contains no installer ending in {}.", &[&suffix(lang)])) }
+    })?;
     let url = format!("{dir}/{filename}");
     let info = head(&url, &req)?;
     let checksums = text(&format!("{}.checksums", url.trim_end_matches(".installer.exe")))?;
-    build(filename, &version, info.last_modified.as_deref().unwrap_or_default(), info.content_length.unwrap_or(0), &checksums, url)
+    build(filename, &version, info.last_modified.as_deref().unwrap_or_default(), info.content_length.unwrap_or(0), &checksums, url).map(|r| Release { lang: Some(lang.into()), ..r })
 }
 
 #[cfg(test)]
@@ -93,9 +101,11 @@ mod tests {
         .iter()
         .map(|n| format!("<a href=\"{dir}{n}\">{n}</a>"))
         .collect();
-        assert_eq!(newest_installer(&html), Some((NAME.into(), "164.0a1".into())));
+        assert_eq!(newest_installer(&html, "de"), Some((NAME.into(), "164.0a1".into())));
+        assert_eq!(newest_installer(&html, "en-US").unwrap().1, "165.0a1");
+        assert_eq!(newest_installer(&html, "fr"), None);
         for bad in ["", "<html>404</html>", "href=\"", "<a href=\"/x/firefox.de.win64.installer.exe\">"] {
-            assert_eq!(newest_installer(bad), None, "{bad}");
+            assert_eq!(newest_installer(bad, "de"), None, "{bad}");
         }
     }
 

@@ -5,15 +5,16 @@
 //! einen Austausch fallen: der Stand auf der Platte wird deshalb nur in `read_disk` gelesen, nie
 //! beim Zeichnen und nie für eine Zeile, an der gerade gearbeitet wird.
 
+use frameject::i18n::{t, tf};
 use super::format::{installed_text, progress_detail};
-use super::rows::{row_view, summary, Light, RowView};
+use super::rows::{row_view, summary, Action, Light, RowView};
 use crate::folders::{self, Folders};
-use crate::install::install_release;
+use crate::install::{install_release, renew_starters};
 use crate::launch::launch;
-use crate::sources::{Changes, Kind, Overrides};
+use crate::language;
+use crate::sources::{language_before, Changes, Kind, Overrides};
 use crate::spec::{AppSpec, Release};
-use crate::state::{app_in_use, foreign_install, installed_release, is_installed};
-use crate::version::{compare_versions, Verdict};
+use crate::state::{app_in_use, foreign_install, installed_language, installed_release, is_installed};
 use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -56,14 +57,18 @@ pub struct Row {
     run: u32,
     pub release: Option<Release>,
     build: Option<String>,
+    /// Sprache des installierten Pakets, siehe `installed_language`
+    pub lang: Option<String>,
     pub present: bool,
     /// Spalten "installiert" und "verfügbar"
     pub installed: String,
     pub available: String,
+    /// Woran die letzte Abfrage scheiterte
+    pub error: Option<String>,
     pub view: RowView,
 }
 
-const PENDING: RowView = RowView { light: Light::Unknown, action: "…", action_enabled: false, needs_update: false, newer_than_offered: false };
+const PENDING: RowView = RowView { light: Light::Unknown, action: Action::Pending, action_enabled: false, needs_update: false, newer_than_offered: false };
 
 /// Meldung für den Benutzer.
 #[derive(Debug, PartialEq)]
@@ -89,6 +94,8 @@ pub struct Model {
     run: u32,
     /// Im laufenden Vorgang ist etwas gescheitert
     failed: bool,
+    /// Während einer Installation wurde die Sprache der Oberfläche gewechselt
+    language_waits: bool,
     sink: Sink,
     rx: Receiver<Event>,
 }
@@ -112,7 +119,7 @@ impl Model {
                 main = Some(i);
             }
             let parent = main.filter(|_| spec.channel.is_some());
-            Row { spec, root, parent, run: 0, release: None, build: None, present: false, installed: "—".into(), available: "—".into(), view: PENDING }
+            Row { spec, root, parent, run: 0, release: None, build: None, lang: None, present: false, installed: "—".into(), available: "—".into(), error: None, view: PENDING }
         };
         Model {
             rows: apps.into_iter().enumerate().map(row).collect(),
@@ -126,6 +133,7 @@ impl Model {
             open: BTreeSet::new(),
             run: 0,
             failed: false,
+            language_waits: false,
             sink: Sink { tx, wake: Arc::new(wake) },
             rx,
         }
@@ -202,13 +210,14 @@ impl Model {
             Event::CheckFailed(_, i, message) => {
                 let alone = self.alone();
                 let Some(row) = self.rows.get_mut(i) else { return };
-                row.available = "Fehler".into();
-                row.view = RowView { light: Light::Failed, action: "—", ..PENDING };
+                row.available = "—".into();
+                row.error = Some(message.clone());
+                row.view = RowView { light: Light::Failed, action: Action::None, ..PENDING };
                 if alone {
-                    self.status = "Die Versionsprüfung ist fehlgeschlagen.".into();
+                    self.status = t("Die Versionsprüfung ist fehlgeschlagen.", "The version check failed.").into();
                     self.notices.push_back(Notice { error: true, text: message });
                 } else {
-                    self.status = format!("{}: Versionsprüfung fehlgeschlagen.", row.spec.short_name);
+                    self.status = tf("{}: Versionsprüfung fehlgeschlagen.", "{}: version check failed.", &[row.spec.short_name]);
                 }
             }
             Event::Status(text) => self.status = text,
@@ -235,11 +244,14 @@ impl Model {
                     self.read_disk(i);
                 }
                 let failed = std::mem::take(&mut self.failed);
-                let done = self.rows.first().filter(|r| self.alone() && r.present).and_then(|r| Some(format!("{} {} wurde installiert.", r.spec.app_name, r.release.as_ref()?.display)));
+                let done = self.rows.first().filter(|r| self.alone() && r.present).and_then(|r| Some(tf("{} {} wurde installiert.", "{} {} has been installed.", &[r.spec.app_name, &r.release.as_ref()?.display])));
                 match (self.alone(), failed) {
-                    (true, true) => self.status = "Der Vorgang wurde abgebrochen.".into(),
+                    (true, true) => self.status = t("Der Vorgang wurde abgebrochen.", "The operation was cancelled.").into(),
                     (true, false) => self.summarize(done),
                     _ => self.summarize(None),
+                }
+                if std::mem::take(&mut self.language_waits) {
+                    self.ui_language_changed();
                 }
                 // Während der Installation aufgeklappt
                 self.check_new();
@@ -257,13 +269,14 @@ impl Model {
     /// Stand einer Zeile von der Platte lesen und bewerten. Nie während an ihr gearbeitet wird.
     fn read_disk(&mut self, i: usize) {
         let Some(row) = self.rows.get_mut(i) else { return };
+        row.lang = installed_language(row.spec, &row.root, language_before(&row.spec.source, &self.overrides.of(row.spec.key)).as_deref());
         let (build, display) = installed_release(row.spec, &row.root);
         row.present = is_installed(row.spec, &row.root);
         row.installed = installed_text(build.as_deref(), display, row.present);
         row.build = build;
         // Ohne Angebot bleibt die Bewertung, wie sie ist, etwa nach einer fehlgeschlagenen Prüfung
         if row.release.is_some() {
-            row.view = row_view(row.present, row.build.as_deref(), row.release.as_ref());
+            row.view = row_view(row.present, row.build.as_deref(), row.lang.as_deref(), row.release.as_ref());
         }
         if foreign_install(row.spec, &row.root) {
             row.present = false;
@@ -286,14 +299,16 @@ impl Model {
 
     fn single_status(&self) -> Option<String> {
         let row = self.rows.first()?;
-        let release = row.release.as_ref()?;
         let name = row.spec.app_name;
-        Some(match compare_versions(row.build.as_deref().unwrap_or(""), &release.build) {
-            _ if !row.present => format!("{name} ist noch nicht installiert."),
-            Verdict::Same => format!("{name} ist aktuell."),
-            Verdict::Older => "Ein Update ist verfügbar.".into(),
+        row.release.as_ref()?;
+        Some(match row.view.action {
+            Action::Install => tf("{} ist noch nicht installiert.", "{} is not installed yet.", &[name]),
+            Action::Current => tf("{} ist aktuell.", "{} is up to date.", &[name]),
+            Action::Update => t("Ein Update ist verfügbar.", "An update is available.").into(),
+            Action::SwitchLanguage => tf("{} ist in einer anderen Sprache installiert.", "{} is installed in a different language.", &[name]),
             // Etwa weil die Bezugsquelle eine Ausgabe zurückgezogen hat. Kein Fehler, aber kein Update.
-            Verdict::Newer => "Installiert ist neuer als angeboten.".into(),
+            Action::Downgrade => t("Installiert ist neuer als angeboten.", "The installed version is newer than the one offered.").into(),
+            Action::None | Action::Pending => return None,
         })
     }
 
@@ -330,16 +345,20 @@ impl Model {
     fn ask(&mut self, i: usize) {
         self.run += 1;
         let run = self.run;
-        self.status = "Suche nach Updates …".into();
+        self.status = t("Suche nach Updates …", "Checking for updates …").into();
         let row = &mut self.rows[i];
         row.run = run;
         row.release = None;
         row.available = "…".into();
+        row.error = None;
         row.view = PENDING;
         let (source, changes, sink) = (row.spec.source, self.overrides.of(row.spec.key), self.sink.clone());
+        let wanted = language::wanted(row.spec, &row.root);
+        let lang = language::package(row.spec, &wanted, &language::windows());
         self.read_disk(i);
         let started = std::thread::Builder::new().spawn(move || {
-            sink.post(match source.fetch(&changes) {
+            let found = if wanted == language::Wanted::Windows { source.fetch_automatic(&changes, &lang) } else { source.fetch(&changes, &lang) };
+            sink.post(match found {
                 Ok(release) => Event::Release(run, i, release),
                 Err(e) => Event::CheckFailed(run, i, e.0),
             })
@@ -391,6 +410,72 @@ impl Model {
         saved
     }
 
+    // -- Sprachen
+
+    /// Speichert die Sprache einzelner Einträge, `None` heißt "Automatisch". `true`: alles gespeichert.
+    pub fn set_languages(&mut self, new: &[(usize, Option<String>)]) -> bool {
+        if self.busy {
+            return false;
+        }
+        let mut done = Vec::new();
+        for (i, code) in new {
+            let Some(row) = self.rows.get(*i) else { continue };
+            match language::save(row.spec, &row.root, code.as_deref()) {
+                Ok(()) => done.push(*i),
+                Err(e) => self.notices.push_back(Notice { error: true, text: format!("{}:\n\n{}", row.spec.app_name, e.0) }),
+            }
+        }
+        self.languages_changed(&done);
+        done.len() == new.len()
+    }
+
+    /// Die Sprache der Oberfläche steht neu in der Datei: Einträge ohne eigene Wahl ziehen mit.
+    pub fn ui_language_changed(&mut self) {
+        if self.busy {
+            self.language_waits = true;
+            return;
+        }
+        let follow: Vec<usize> = (0..self.rows.len()).filter(|&i| language::own(self.rows[i].spec, &self.rows[i].root).is_none()).collect();
+        for i in 0..self.rows.len() {
+            self.read_disk(i);
+            // Die Fehlertexte stehen noch in der alten Sprache da
+            if self.rows[i].error.is_some() {
+                self.rows[i].run = 0;
+            }
+        }
+        self.renew_neighbours();
+        self.languages_changed(&follow);
+    }
+
+    /// Im Einzel-Updater gilt die Wahl über die gemeinsame `PBUject.json` auch für die übrigen Browser. Ohne
+    /// `is_installed`: dort kann gerade ein anderes Fenster installieren.
+    fn renew_neighbours(&mut self) {
+        let Some(base) = self.rows.first().filter(|_| self.single).and_then(|r| r.root.parent()).map(Path::to_path_buf) else { return };
+        if !base.join("PBUject.json").is_file() {
+            return;
+        }
+        for spec in crate::apps::all().filter(|s| self.rows.iter().all(|r| r.spec.key != s.key)) {
+            let root = spec.app_dir(&base);
+            if spec.exe_path(&root).is_file() {
+                self.notices.extend(renew_starters(spec, &root).into_iter().map(|text| Notice { error: false, text }));
+            }
+        }
+    }
+
+    fn languages_changed(&mut self, rows: &[usize]) {
+        for &i in rows {
+            let row = &mut self.rows[i];
+            if row.present {
+                self.notices.extend(renew_starters(row.spec, &row.root).into_iter().map(|text| Notice { error: false, text }));
+            }
+            if language::support(row.spec) == language::Support::Package {
+                row.run = 0;
+            }
+        }
+        self.summarize(None);
+        self.check_new();
+    }
+
     // -- Installation
 
     pub fn update_all(&mut self) {
@@ -411,9 +496,9 @@ impl Model {
         let blocked: Vec<&str> = indices.iter().map(|&i| &self.rows[i]).filter(|r| app_in_use(r.spec, &r.root)).map(|r| r.spec.app_name).collect();
         if !blocked.is_empty() {
             let text = if indices.len() == 1 {
-                format!("{} läuft noch.\n\nBitte das Programm vollständig schließen und den Vorgang erneut starten.", blocked[0])
+                tf("{} läuft noch.\n\nBitte das Programm vollständig schließen und den Vorgang erneut starten.", "{} is still running.\n\nPlease close it completely and try again.", &[blocked[0]])
             } else {
-                format!("Diese Anwendung läuft noch: {}\n\nBitte vollständig schließen und den Vorgang erneut starten.", blocked.join(", "))
+                tf("Diese Anwendung läuft noch: {}\n\nBitte vollständig schließen und den Vorgang erneut starten.", "Still running: {}\n\nPlease close completely and try again.", &[&blocked.join(", ")])
             };
             self.notices.push_back(Notice { error: false, text });
             return;
@@ -437,7 +522,7 @@ impl Model {
 
     /// Bildschirmfoto: feste Beispieldaten, ohne Netz und ohne Platte. `state`: `laden`, `download`, `aktuell`, `offen`.
     pub fn demo(&mut self, state: &str) {
-        if state == "offen" {
+        if state == "offen" || state == "sprache" {
             self.set_open("brave,opera,firefox");
             if self.single {
                 self.open.extend(self.rows.first().map(|r| r.spec.key));
@@ -468,24 +553,27 @@ impl Model {
                 _ => ("", "—"),
             };
             let have = if state == "aktuell" { offer } else { have };
-            let release = Release { build: offer.into(), display: offer.into(), filename: String::new(), size: 0, sha256: String::new(), urls: Vec::new() };
+            let release = Release { build: offer.into(), display: offer.into(), filename: String::new(), size: 0, sha256: String::new(), urls: Vec::new(), lang: Some("en-US".into()) };
             row.present = !have.is_empty();
             row.build = row.present.then(|| have.to_string());
             row.installed = installed_text(row.build.as_deref(), None, row.present);
+            if state == "sprache" && row.spec.key == "firefox" {
+                row.lang = Some("de".into());
+            }
             if state == "laden" {
                 row.available = "…".into();
             } else {
-                row.view = row_view(row.present, row.build.as_deref(), Some(&release));
+                row.view = row_view(row.present, row.build.as_deref(), row.lang.as_deref(), Some(&release));
                 row.available = offer.into();
                 row.release = Some(release);
             }
         }
-        self.status = "Suche nach Updates …".into();
+        self.status = t("Suche nach Updates …", "Checking for updates …").into();
         self.summarize(None);
         if state == "download" {
             self.busy = true;
             let prefix = if self.alone() { "" } else { "[1/2] " };
-            self.handle(Event::Status(format!("{prefix}Edge wird heruntergeladen …")));
+            self.handle(Event::Status(prefix.to_string() + &tf("Lade {} {} herunter …", "Downloading {} {} …", &["Edge", "159.0.4402.78"])));
             self.handle(Event::Progress(78_643_200, 188_743_680));
         }
     }
@@ -500,7 +588,7 @@ fn install_worker(sink: Sink, jobs: Vec<Job>) {
         let prefix = if count > 1 { format!("[{}/{}] ", n + 1, count) } else { String::new() };
         // Mozilla überschreibt diese Dateien täglich, Prüfsumme und Größe von vorhin gälten nicht mehr
         if spec.source.kind == Kind::MozillaNightly {
-            match spec.source.fetch(&changes) {
+            match spec.source.fetch(&changes, release.lang.as_deref().unwrap_or_default()) {
                 Ok(fresh) => release = fresh,
                 Err(e) => {
                     sink.post(Event::InstallFailed(i, e.0));
@@ -534,7 +622,7 @@ mod tests {
     use crate::testutil::testdir;
 
     fn release(build: &str) -> Release {
-        Release { build: build.into(), display: build.into(), filename: String::new(), size: 0, sha256: String::new(), urls: Vec::new() }
+        Release { build: build.into(), display: build.into(), filename: String::new(), size: 0, sha256: String::new(), urls: Vec::new(), lang: None }
     }
 
     /// Installation vortäuschen: Programmdatei und gemerkter Stand.
@@ -568,9 +656,9 @@ mod tests {
     fn overview_after_check() {
         let m = three("model_check");
         let seen: Vec<_> = m.rows.iter().map(|r| (r.installed.as_str(), r.present, r.view.light, r.view.action)).collect();
-        assert_eq!(seen, [("2.0", true, Light::Current, "Aktuell"), ("1.0", true, Light::Outdated, "Aktualisieren"), ("—", false, Light::Missing, "Installieren")]);
+        assert_eq!(seen, [("2.0", true, Light::Current, Action::Current), ("1.0", true, Light::Outdated, Action::Update), ("—", false, Light::Missing, Action::Install)]);
         assert_eq!(m.pending(), 1, "Fehlendes zählt nicht");
-        assert_eq!(m.status, "1 Anwendung(en) mit verfügbarem Update.");
+        assert_eq!(m.status, "1 Anwendung mit verfügbarem Update.");
     }
 
     #[test]
@@ -587,9 +675,10 @@ mod tests {
     fn failed_check_marks_the_row() {
         let mut m = three("model_failed");
         m.handle(Event::CheckFailed(1, 1, "kein Netz".into()));
-        assert_eq!((m.rows[1].view.light, m.rows[1].view.action_enabled, m.rows[1].available.as_str()), (Light::Failed, false, "Fehler"));
+        assert_eq!((m.rows[1].view.light, m.rows[1].view.action_enabled), (Light::Failed, false));
         assert_eq!(m.status, "Edge: Versionsprüfung fehlgeschlagen.");
         assert!(m.notices.is_empty(), "in der Übersicht ohne Dialog");
+        assert_eq!(m.rows[1].error.as_deref(), Some("kein Netz"), "steht an der Zeile");
         assert_eq!(m.pending(), 0);
     }
 
@@ -665,7 +754,7 @@ mod tests {
             m.handle(Event::Release(1, i, release("2.0")));
         }
         assert_eq!((m.rows.len(), m.visible(), m.pending()), (3, vec![0, 1], 1));
-        assert_eq!(m.status, "1 Anwendung(en) mit verfügbarem Update.");
+        assert_eq!(m.status, "1 Anwendung mit verfügbarem Update.");
         m.handle(Event::CheckFailed(1, 1, "kein Netz".into()));
         assert_eq!((m.status.as_str(), m.notices.len()), ("Beta: Versionsprüfung fehlgeschlagen.", 0));
         m.toggle(0);
@@ -731,6 +820,114 @@ mod tests {
         assert!(now[0] > runs[0] && now[1..] == runs[1..]);
         m.handle(Event::Release(runs[0], 0, release("9.0")));
         assert!(m.rows[0].release.is_none(), "Antwort der alten Adresse");
+    }
+
+    /// Ein Ordner von 2.4.1 kennt keine Sprache, auf einem deutschen Windows darf sich daran nichts ändern.
+    #[test]
+    fn german_install_before_languages() {
+        use crate::apps::FIREFOX;
+        let base = testdir("model_language_old");
+        let root = FIREFOX.app_dir(&base);
+        put(&FIREFOX, &root, "162.0.2");
+        let mut m = Model::overview(&base, &[&FIREFOX], || {});
+        asked_once(&mut m);
+        let offer = |lang: &str| Release { lang: Some(lang.into()), ..release("162.0.2") };
+        m.handle(Event::Release(1, 0, offer("de")));
+        assert_eq!((m.rows[0].view.action, m.pending()), (Action::Current, 0));
+        m.handle(Event::Release(1, 0, offer("en-US")));
+        assert_eq!((m.rows[0].view.action, m.pending()), (Action::SwitchLanguage, 1));
+        m.overrides.set(&FIREFOX, Changes::from([("adresse".into(), "https://x/?lang=fr".into())]));
+        m.handle(Event::Release(1, 0, offer("fr")));
+        assert_eq!(m.rows[0].view.action, Action::Current, "Sprache stand in der eigenen Adresse");
+    }
+
+    /// Brave, installierte Beta und Firefox, Abfragen scheitern vor dem Netz.
+    fn with_firefox(name: &str) -> (PathBuf, Model) {
+        use crate::apps::FIREFOX;
+        let base = testdir(name);
+        for spec in [&BRAVE, &BRAVE_BETA, &FIREFOX] {
+            put(spec, &spec.app_dir(&base), "2.0");
+        }
+        std::fs::create_dir_all(base.join("Bin").join("Starter")).unwrap();
+        std::fs::write(base.join("Bin").join("Starter").join("Brave Beta Portable.exe"), b"neu").unwrap();
+        std::fs::write(BRAVE.app_dir(&base).join("Brave Beta Portable.exe"), b"alt").unwrap();
+        let mut m = Model::overview(&base, &[&BRAVE, &BRAVE_BETA, &FIREFOX], || {});
+        for spec in [&BRAVE, &BRAVE_BETA, &FIREFOX] {
+            m.overrides.set(spec, Changes::from([("adresse".to_string(), "http://x".to_string())]));
+        }
+        m.check();
+        for i in 0..3 {
+            let run = m.rows[i].run;
+            m.handle(Event::Release(run, i, release("2.0")));
+        }
+        (base, m)
+    }
+
+    fn runs(m: &Model) -> Vec<u32> {
+        m.rows.iter().map(|r| r.run).collect()
+    }
+
+    #[test]
+    fn only_packages_are_asked_again() {
+        let (base, mut m) = with_firefox("model_language");
+        let before = runs(&m);
+        assert!(m.set_languages(&[(0, Some("fr".into())), (1, Some("fr".into())), (2, Some("fr".into()))]));
+        let now = runs(&m);
+        assert!(now[..2] == before[..2] && now[2] > before[2]);
+        assert_eq!(m.rows[0].view.action, Action::Current, "Brave bleibt bewertet");
+        assert_eq!(std::fs::read(BRAVE.app_dir(&base).join("Brave Beta Portable.exe")).unwrap(), b"neu", "älterer Starter kennt die Sprache nicht");
+        // Alle haben eine eigene Wahl, dann zieht keiner mehr mit
+        m.ui_language_changed();
+        assert_eq!(runs(&m), now);
+        assert!(m.set_languages(&[(2, None)]));
+        m.ui_language_changed();
+        assert!(runs(&m)[2] > now[2] + 1);
+    }
+
+    #[test]
+    fn language_waits_for_the_installation() {
+        let (base, mut m) = with_firefox("model_language_busy");
+        let beta = BRAVE.app_dir(&base).join("Brave Beta Portable.exe");
+        let before = runs(&m);
+        m.busy = true;
+        m.ui_language_changed();
+        assert!(!m.set_languages(&[(0, Some("fr".into()))]));
+        assert_eq!((runs(&m), std::fs::read(&beta).unwrap()), (before.clone(), b"alt".to_vec()));
+        m.handle(Event::InstallDone);
+        assert!(runs(&m)[2] > before[2]);
+        assert_eq!(std::fs::read(&beta).unwrap(), b"neu");
+    }
+
+    /// Fehlertexte entstehen beim Abfragen, nach dem Umschalten stünden sie noch in der alten Sprache da.
+    #[test]
+    fn failed_rows_are_asked_again() {
+        let (_, mut m) = with_firefox("model_language_failed");
+        let run = m.rows[0].run;
+        m.handle(Event::CheckFailed(run, 0, "kein Netz".into()));
+        let before = runs(&m);
+        m.ui_language_changed();
+        assert!(runs(&m)[0] > before[0] && runs(&m)[1] == before[1]);
+    }
+
+    /// Die Sprache in `PBUject.json` gilt für alle Browser, also brauchen auch die übrigen neue Starter.
+    #[test]
+    fn single_renews_the_starters_of_all() {
+        let (base, _) = with_firefox("model_language_single");
+        std::fs::write(base.join("PBUject.json"), "{}").unwrap();
+        let mut m = Model::single(&crate::apps::FIREFOX.app_dir(&base), &crate::apps::FIREFOX, || {});
+        m.ui_language_changed();
+        assert_eq!(std::fs::read(BRAVE.app_dir(&base).join("Brave Beta Portable.exe")).unwrap(), b"neu");
+        assert!(!BRAVE.app_dir(&base).join("Brave Nightly Portable.exe").exists(), "nicht installiert");
+        assert!(m.notices.is_empty());
+    }
+
+    #[test]
+    fn locked_starter_is_a_warning() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let (base, mut m) = with_firefox("model_language_locked");
+        let _held = std::fs::OpenOptions::new().read(true).share_mode(1).open(BRAVE.app_dir(&base).join("Brave Beta Portable.exe")).unwrap();
+        assert!(m.set_languages(&[(1, Some("fr".into()))]));
+        assert!(matches!(m.notices.pop_front(), Some(Notice { error: false, .. })));
     }
 
     #[test]

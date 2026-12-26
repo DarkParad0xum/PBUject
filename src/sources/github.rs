@@ -7,6 +7,7 @@ use crate::error::{PortableError, Result};
 use crate::net::read_json_url;
 use crate::spec::Release;
 use crate::version::version_key;
+use frameject::i18n::tf;
 use serde_json::Value;
 
 /// Fehlend oder null wird leer.
@@ -40,6 +41,7 @@ fn release(item: &Value, suffix: &str) -> Option<Release> {
         // GitHub liefert den Hash als "sha256:<hex>". Ein kaputter gilt als fehlend, dann wird nichts installiert.
         sha256: super::normalize_sha256(text(asset, "digest").strip_prefix("sha256:").unwrap_or("")).unwrap_or_default(),
         urls: vec![text(asset, "browser_download_url").into()],
+        lang: None,
     })
 }
 
@@ -50,7 +52,7 @@ pub fn newest(data: &Value, suffix: &str) -> Result<Release> {
         .iter()
         .filter_map(|i| release(i, suffix))
         .max_by_key(|r| version_key(&r.build))
-        .ok_or_else(|| PortableError(format!("In den Veröffentlichungen fehlt eine Datei mit der Endung '{suffix}'.")))
+        .ok_or_else(|| PortableError(tf("In den Veröffentlichungen fehlt eine Datei mit der Endung '{}'.", "The releases contain no file ending in '{}'.", &[suffix])))
 }
 
 pub fn fetch_release(list: &str, suffix: &str) -> Result<Release> {

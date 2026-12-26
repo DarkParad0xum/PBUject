@@ -26,6 +26,7 @@
 
 use crate::error::{PortableError, Result};
 use crate::net::{get, post, read_all, Request, USER_AGENT};
+use frameject::i18n::{t, tf};
 use super::normalize_sha256;
 use crate::spec::Release;
 use crate::version::version_key;
@@ -51,7 +52,7 @@ fn files_url(api: &str, name: &str, version: &str) -> String {
 fn post_json(url: &str, body: &[u8]) -> Result<Value> {
     let headers = [("Accept", "application/json")];
     let req = Request { user_agent: EDGE_USER_AGENT, headers: &headers, timeout_ms: TIMEOUT_MS };
-    let fail = |msg: &str| PortableError(format!("Die Edge-Updateschnittstelle ist nicht erreichbar:\n{msg}"));
+    let fail = |msg: &str| PortableError(tf("Die Edge-Updateschnittstelle ist nicht erreichbar:\n{}", "The Edge update service cannot be reached:\n{}", &[msg]));
     let resp = post(url, body, "application/json", &req).map_err(|e| fail(&e.0))?;
     let data = read_all(resp).map_err(|e| fail(&e.0))?;
     serde_json::from_slice(&data).map_err(|e| fail(&e.to_string()))
@@ -82,7 +83,7 @@ pub fn pick_version(enterprise: &Value, product: &str) -> Result<String> {
         .filter(|v| !v.is_empty())
         .max_by_key(|v| version_key(v))
         .map(str::to_string)
-        .ok_or_else(|| PortableError(format!("Die Edge-Unternehmensliste nennt keine Ausgabe für {product}.")))
+        .ok_or_else(|| PortableError(tf("Die Edge-Unternehmensliste nennt keine Ausgabe für {}.", "The Edge enterprise list has no release for {}.", &[product])))
 }
 
 /// Ausweichweg und Weg für Canary: die Version, die die CDP-Schnittstelle gerade anbietet.
@@ -98,7 +99,7 @@ fn rollout_version(api: &str, name: &str) -> Result<String> {
         .and_then(Value::as_str)
         .unwrap_or("");
     if version.is_empty() {
-        return Err(PortableError("Die Edge-Updateschnittstelle nennt keine Version.".into()));
+        return Err(PortableError(t("Die Edge-Updateschnittstelle nennt keine Version.", "The Edge update service gives no version.").into()));
     }
     Ok(version.to_string())
 }
@@ -112,7 +113,7 @@ fn decode_sha256(value: &str) -> Result<String> {
     if value.trim().is_empty() {
         return Ok(String::new());
     }
-    let invalid = || PortableError("Die Edge-Updateschnittstelle nennt eine ungültige SHA-256-Prüfsumme.".into());
+    let invalid = || PortableError(t("Die Edge-Updateschnittstelle nennt eine ungültige SHA-256-Prüfsumme.", "The Edge update service gives an invalid SHA-256 checksum.").into());
     let raw = base64::engine::general_purpose::STANDARD.decode(value.trim()).map_err(|_| invalid())?;
     if raw.len() != 32 {
         return Err(invalid());
@@ -125,7 +126,7 @@ fn decode_sha256(value: &str) -> Result<String> {
 pub fn pick_full_package(files: &Value, version: &str) -> Result<Release> {
     let list = match files.as_array() {
         Some(l) if !l.is_empty() => l,
-        _ => return Err(PortableError(format!("Für Edge {version} wurde keine Datei angeboten."))),
+        _ => return Err(PortableError(tf("Für Edge {} wurde keine Datei angeboten.", "No file was offered for Edge {}.", &[version]))),
     };
 
     // Vollpaket heißt MicrosoftEdge_X64_<version>.exe, Delta-Pakete tragen
@@ -136,15 +137,16 @@ pub fn pick_full_package(files: &Value, version: &str) -> Result<Release> {
         .iter()
         .find(|item| text(item, "FileId").to_lowercase() == wanted)
         .ok_or_else(|| {
-            PortableError(format!(
-                "Für Edge {version} wurde kein Vollpaket gefunden,\nnur {} Aktualisierungspakete.",
-                list.len()
+            PortableError(tf(
+                "Für Edge {} wurde kein Vollpaket gefunden,\nnur {} Aktualisierungspakete.",
+                "No full package was found for Edge {},\nonly {} update packages.",
+                &[version, &list.len().to_string()],
             ))
         })?;
 
     let url = text(full, "Url");
     if url.is_empty() {
-        return Err(PortableError("Die Edge-Updateschnittstelle nennt keine Download-Adresse.".into()));
+        return Err(PortableError(t("Die Edge-Updateschnittstelle nennt keine Download-Adresse.", "The Edge update service gives no download address.").into()));
     }
     // Microsoft liefert die Adresse unverschlüsselt; https zuerst versuchen.
     let urls = match url.strip_prefix("http://") {
@@ -163,6 +165,7 @@ pub fn pick_full_package(files: &Value, version: &str) -> Result<Release> {
         size: full.get("SizeInBytes").and_then(Value::as_u64).unwrap_or(0),
         sha256,
         urls,
+        lang: None,
     })
 }
 

@@ -8,6 +8,7 @@ pub mod extract;
 pub mod folders;
 pub mod install;
 pub mod json_out;
+pub mod language;
 pub mod launch;
 pub mod net;
 pub mod signature;

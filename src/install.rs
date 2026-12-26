@@ -11,6 +11,7 @@ use crate::json_out::read_object;
 use crate::spec::{AppSpec, InstallKind, ProfileStyle, Release};
 use crate::state::{foreign_install, lock, restore, write_state};
 use crate::sys::wide;
+use frameject::i18n::{t, tf};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -42,16 +43,15 @@ fn rename_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 /// Dateisystemfehler im Installationsablauf, Text wie `_worker_install` in Python.
 /// Bewusst nicht in `From<io::Error>`, damit Launcher-Fehler kein Präfix bekommen.
 pub(crate) fn fs_err(e: std::io::Error) -> PortableError {
-    PortableError(format!("Dateizugriff fehlgeschlagen:\n{e}"))
+    PortableError(tf("Dateizugriff fehlgeschlagen:\n{}", "File access failed:\n{}", &[&e.to_string()]))
 }
 
 fn find_7zip_or_error(root: &Path) -> Result<PathBuf> {
     find_7zip(root).ok_or_else(|| {
-        PortableError(format!(
-            "7-Zip wurde nicht gefunden.\n\n\
-             Bitte 7-Zip installieren (https://www.7-zip.org/) oder 7zr.exe\n\
-             in den Ordner '{}' legen.",
-            root.join("Bin").display()
+        PortableError(tf(
+            "7-Zip wurde nicht gefunden.\n\nBitte 7-Zip installieren (https://www.7-zip.org/) oder 7zr.exe\nin den Ordner '{}' legen.",
+            "7-Zip was not found.\n\nPlease install 7-Zip (https://www.7-zip.org/) or put 7zr.exe\ninto the folder '{}'.",
+            &[&root.join("Bin").display().to_string()],
         ))
     })
 }
@@ -110,9 +110,10 @@ pub fn replace_directory(target: &Path, source: &Path) -> Result<()> {
 fn replace_directory_with(target: &Path, source: &Path, mover: impl Fn(&Path, &Path) -> Result<()>) -> Result<()> {
     let backup = backup_dir(target);
     if !target.exists() && backup.exists() {
-        return Err(PortableError(format!(
+        return Err(PortableError(tf(
             "Die bisherige Installation liegt noch in '{}' und konnte nicht wiederhergestellt werden.",
-            backup.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+            "The previous installation is still in '{}' and could not be restored.",
+            &[&backup.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()],
         )));
     }
     let _ = fs::remove_dir_all(&backup);
@@ -210,11 +211,11 @@ fn finish_install(
     staged: &Path,
     on_status: &mut dyn FnMut(&str),
 ) -> Result<()> {
-    on_status("Installiere …");
+    on_status(t("Installiere …", "Installing …"));
     // Erst fertig machen, dann austauschen: im Programmordner liegt nie ein halber Stand
     remove_unwanted(spec, staged);
     if let Some(signer) = spec.signer {
-        on_status("Prüfe Signaturen …");
+        on_status(t("Prüfe Signaturen …", "Checking signatures …"));
         crate::signature::check_all(staged, signer)?;
     }
     if spec.profile_style == ProfileStyle::Mozilla {
@@ -244,7 +245,7 @@ fn disable_self_update(dir: &Path) -> Result<()> {
     fs::create_dir_all(&folder).map_err(fs_err)?;
     let path = folder.join("policies.json");
     // LibreWolf bringt eigene Regeln mit, darauf beruht sein Datenschutz
-    let unreadable = || PortableError("Die mitgelieferte 'policies.json' ist nicht lesbar.".into());
+    let unreadable = || PortableError(t("Die mitgelieferte 'policies.json' ist nicht lesbar.", "The included 'policies.json' cannot be read.").into());
     let mut all = read_object(&path);
     if all.is_empty() && path.exists() {
         return Err(unreadable());
@@ -261,8 +262,9 @@ fn disable_self_update(dir: &Path) -> Result<()> {
 }
 
 /// Bringt die Programme aus `Bin\Starter` in den Ordner der Anwendung, wenn sie fehlen oder abweichen.
-/// Die Installation steht da schon, deshalb nur Warnungen.
-fn place_starters(spec: &AppSpec, root: &Path) -> Vec<String> {
+/// Die Installation steht da schon, deshalb nur Warnungen. Auch nach einer Sprachwahl nötig: ältere Starter
+/// kennen sie nicht.
+pub fn renew_starters(spec: &AppSpec, root: &Path) -> Vec<String> {
     let source = root.parent().unwrap_or(root).join("Bin").join("Starter");
     let mut warnings = Vec::new();
     for name in spec.starters {
@@ -274,7 +276,7 @@ fn place_starters(spec: &AppSpec, root: &Path) -> Vec<String> {
             Ok(new) => fs::write(&to, new),
         };
         if let Err(e) = result {
-            warnings.push(format!("{} ist installiert, aber '{name}' konnte nicht angelegt werden:\n{e}", spec.app_name));
+            warnings.push(tf("{} ist installiert, aber '{}' konnte nicht angelegt werden:\n{}", "{} is installed, but '{}' could not be created:\n{}", &[spec.app_name, name, &e.to_string()]));
         }
     }
     warnings
@@ -293,10 +295,10 @@ fn install_from_installer(
 ) -> Result<()> {
     let seven_zip = find_7zip_or_error(root)?;
     let installer = temp_dir.join(safe_file_name(&release.filename, "installer.exe"));
-    on_status(&format!("Lade {} {} herunter …", spec.app_name, release.display));
+    on_status(&tf("Lade {} {} herunter …", "Downloading {} {} …", &[spec.app_name, &release.display]));
     fetch(release, &installer, on_progress)?;
 
-    on_status("Entpacke Installer …");
+    on_status(t("Entpacke Installer …", "Unpacking installer …"));
     let stage = temp_dir.join("stage");
     extract_7zip(&seven_zip, &installer, &stage)?;
     if locate_exe_dir(&stage, spec.exe_name).is_none() {
@@ -317,10 +319,10 @@ fn install_from_zip(
     fetch: Fetch,
 ) -> Result<()> {
     let archive = temp_dir.join(safe_file_name(&release.filename, "download.zip"));
-    on_status(&format!("Lade {} {} herunter …", spec.app_name, release.display));
+    on_status(&tf("Lade {} {} herunter …", "Downloading {} {} …", &[spec.app_name, &release.display]));
     fetch(release, &archive, on_progress)?;
 
-    on_status("Entpacke Archiv …");
+    on_status(t("Entpacke Archiv …", "Unpacking archive …"));
     let stage = temp_dir.join("stage");
     extract_zip(&archive, &stage, Some(on_progress))?;
     let staged = find_dir_with_exe(&stage, spec.exe_name)?;
@@ -338,10 +340,10 @@ fn install_from_rar(
     fetch: Fetch,
 ) -> Result<()> {
     let archive = temp_dir.join(safe_file_name(&release.filename, "download.exe"));
-    on_status(&format!("Lade {} {} herunter …", spec.app_name, release.display));
+    on_status(&tf("Lade {} {} herunter …", "Downloading {} {} …", &[spec.app_name, &release.display]));
     fetch(release, &archive, on_progress)?;
 
-    on_status("Entpacke Archiv …");
+    on_status(t("Entpacke Archiv …", "Unpacking archive …"));
     let stage = temp_dir.join("stage");
     extract_rar(&archive, &stage)?;
     let staged = find_dir_with_exe(&stage, spec.exe_name)?;
@@ -381,9 +383,10 @@ fn install_with(
 /// Hinweis, wenn im Programmordner noch die frühere Anwendung liegt.
 pub fn foreign_hint(spec: &AppSpec) -> String {
     let folder = spec.folder_name;
-    format!(
-        "Im Ordner '{folder}' liegt noch Ungoogled Chromium, das jetzt einen eigenen Ordner hat.\n\n\
-         Bitte App, Profile und launcher.json von '{folder}' nach 'Ungoogled Chromium' verschieben."
+    tf(
+        "Im Ordner '{}' liegt noch Ungoogled Chromium, das jetzt einen eigenen Ordner hat.\n\nBitte App, Profile und launcher.json von '{}' nach 'Ungoogled Chromium' verschieben.",
+        "The folder '{}' still contains Ungoogled Chromium, which now has its own folder.\n\nPlease move App, Profile and launcher.json from '{}' to 'Ungoogled Chromium'.",
+        &[folder, folder],
     )
 }
 
@@ -398,7 +401,7 @@ pub fn install_release(
 ) -> Result<Vec<String>> {
     let fetch: Fetch = if spec.signer.is_some() { &download_unchecked } else { &download };
     install_with(spec, root, release, on_status, on_progress, fetch)?;
-    Ok(place_starters(spec, root))
+    Ok(renew_starters(spec, root))
 }
 
 #[cfg(test)]
@@ -422,6 +425,7 @@ mod tests {
             size: 0,
             sha256: String::new(),
             urls: vec![],
+            lang: None,
         }
     }
 
@@ -829,23 +833,23 @@ mod tests {
         fs::create_dir_all(&from).unwrap();
         fs::create_dir_all(&root).unwrap();
         let name = "Brave Beta Portable.exe";
-        let warnings = place_starters(&BRAVE_BETA, &root);
+        let warnings = renew_starters(&BRAVE_BETA, &root);
         assert!(warnings.len() == 1 && warnings[0].contains(name), "fehlt im Paket: {warnings:?}");
         for text in ["eins", "zwei"] {
             fs::write(from.join(name), text).unwrap();
-            assert!(place_starters(&BRAVE_BETA, &root).is_empty());
+            assert!(renew_starters(&BRAVE_BETA, &root).is_empty());
             assert_eq!(fs::read_to_string(root.join(name)).unwrap(), text);
         }
         {
             let _lock = fs::OpenOptions::new().read(true).share_mode(1).open(root.join(name)).unwrap();
-            assert!(place_starters(&BRAVE_BETA, &root).is_empty(), "gleich, also nicht angefasst");
+            assert!(renew_starters(&BRAVE_BETA, &root).is_empty(), "gleich, also nicht angefasst");
             fs::write(from.join(name), "drei").unwrap();
-            assert_eq!(place_starters(&BRAVE_BETA, &root).len(), 1, "gesperrt");
+            assert_eq!(renew_starters(&BRAVE_BETA, &root).len(), 1, "gesperrt");
         }
         assert_eq!(fs::read_to_string(root.join(name)).unwrap(), "zwei");
         fs::remove_dir_all(&from).unwrap();
-        assert!(place_starters(&BRAVE_BETA, &root).is_empty(), "vorhanden, ohne Paket daneben");
-        assert!(place_starters(&BRAVE, &root).is_empty());
+        assert!(renew_starters(&BRAVE_BETA, &root).is_empty(), "vorhanden, ohne Paket daneben");
+        assert!(renew_starters(&BRAVE, &root).is_empty());
     }
 
     /// Virenscanner halten frisch entpackte Dateien noch kurz offen.

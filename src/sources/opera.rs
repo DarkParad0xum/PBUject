@@ -22,6 +22,7 @@
 
 use crate::error::{PortableError, Result};
 use crate::net::{get, head, post, read_all, Request, USER_AGENT};
+use frameject::i18n::{t, tf};
 use super::normalize_sha256;
 use crate::spec::Release;
 use crate::version::version_key;
@@ -75,7 +76,7 @@ fn release_from_listing(dir: &str, file: &str) -> Result<Release> {
     let version = versions
         .iter()
         .max_by_key(|v| version_key(v))
-        .ok_or_else(|| PortableError("Im Ausgabeverzeichnis von Opera wurde keine Version gefunden.".into()))?;
+        .ok_or_else(|| PortableError(t("Im Ausgabeverzeichnis von Opera wurde keine Version gefunden.", "No version was found in Opera's release directory.").into()))?;
 
     let filename = file.replace(VERSION, version);
     let url = format!("{dir}/{version}/win/{filename}");
@@ -94,13 +95,14 @@ fn release_from_listing(dir: &str, file: &str) -> Result<Release> {
         size: content_length(&url)?,
         sha256,
         urls: vec![url],
+        lang: None,
     })
 }
 
 /// Macht aus dem Abruf der sha256sum-Datei einen Pflicht-Hash: Abruffehler,
 /// leere Datei und ungültiger Inhalt sind alle ein Fehler.
 fn required_sha256(version: &str, fetched: Result<String>) -> Result<String> {
-    let missing = || PortableError(format!("Zur Opera-Version {version} fehlt die Prüfsumme."));
+    let missing = || PortableError(tf("Zur Opera-Version {} fehlt die Prüfsumme.", "The checksum for Opera version {} is missing.", &[version]));
     let sha = parse_sha256sum(&fetched.map_err(|_| missing())?)?;
     if sha.is_empty() {
         return Err(missing());
@@ -152,16 +154,16 @@ fn version_from_filename<'a>(file: &str, filename: &'a str) -> &'a str {
 /// Wertet die Antwort der autoupdate-Schnittstelle aus.
 fn parse_autoupdate(data: &Value, file: &str) -> Result<Release> {
     if !data.is_object() {
-        return Err(PortableError("Antwort von Opera hat ein unerwartetes Format.".into()));
+        return Err(PortableError(t("Antwort von Opera hat ein unerwartetes Format.", "The response from Opera has an unexpected format.").into()));
     }
     let text = |key: &str| data.get(key).and_then(Value::as_str).unwrap_or("");
     let (filename, url) = (text("installer_filename"), text("installer"));
     if filename.is_empty() || url.is_empty() {
-        return Err(PortableError("Antwort von Opera enthält keine Dateiangaben.".into()));
+        return Err(PortableError(t("Antwort von Opera enthält keine Dateiangaben.", "The response from Opera contains no file details.").into()));
     }
     let version = version_from_filename(file, filename);
     if version.is_empty() {
-        return Err(PortableError(format!("Aus '{filename}' ließ sich keine Version lesen.")));
+        return Err(PortableError(tf("Aus '{}' ließ sich keine Version lesen.", "No version could be read from '{}'.", &[&filename])));
     }
     Ok(Release {
         build: version.to_string(),
@@ -170,13 +172,14 @@ fn parse_autoupdate(data: &Value, file: &str) -> Result<Release> {
         size: data.get("installer_size").and_then(Value::as_u64).unwrap_or(0),
         sha256: normalize_sha256(text("installer_checksum"))?,
         urls: vec![url.to_string()],
+        lang: None,
     })
 }
 
 /// Ausweichweg: fragt Operas autoupdate-Schnittstelle.
 fn release_from_autoupdate(api: &str, file: &str, product: &str) -> Result<Release> {
     let req = Request { user_agent: USER_AGENT, headers: &[], timeout_ms: TIMEOUT_MS };
-    let fail = |msg: &str| PortableError(format!("Operas Updateschnittstelle ist nicht erreichbar:\n{msg}"));
+    let fail = |msg: &str| PortableError(tf("Operas Updateschnittstelle ist nicht erreichbar:\n{}", "Opera's update service cannot be reached:\n{}", &[msg]));
     // Python schickt ohne Angabe application/x-www-form-urlencoded.
     let resp = post(api, &request_body(product), "application/x-www-form-urlencoded", &req).map_err(|e| fail(&e.0))?;
     let body = read_all(resp).map_err(|e| fail(&e.0))?;

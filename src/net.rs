@@ -6,6 +6,7 @@
 
 use crate::error::{PortableError, Result};
 use crate::sys::wide;
+use frameject::i18n::{t, tf};
 use std::ffi::c_void;
 use std::io;
 use std::ptr::{null, null_mut};
@@ -87,9 +88,9 @@ fn error_text(code: u32) -> String {
     let text = String::from_utf16_lossy(&buf[..(n as usize).min(buf.len())]);
     let text = text.trim();
     if text.is_empty() {
-        format!("Fehler {code}")
+        tf("Fehler {}", "Error {}", &[&code.to_string()])
     } else {
-        format!("{text} (Fehler {code})")
+        tf("{} (Fehler {})", "{} (error {})", &[text, &code.to_string()])
     }
 }
 
@@ -163,7 +164,7 @@ struct Target {
 }
 
 fn crack(url: &str) -> Result<Target> {
-    let invalid = || PortableError(format!("Ungültige Adresse: {url}"));
+    let invalid = || PortableError(tf("Ungültige Adresse: {}", "Invalid address: {}", &[url]));
     let wurl: Vec<u16> = url.encode_utf16().collect();
     // SAFETY: URL_COMPONENTS ist eine reine C-Struktur, Nullen sind ein gültiger Anfang.
     let mut uc: URL_COMPONENTS = unsafe { std::mem::zeroed() };
@@ -212,13 +213,13 @@ fn crack(url: &str) -> Result<Target> {
 fn send(url: &str, verb: &str, body: &[u8], extra: &[(&str, &str)], req: &Request) -> Result<Response> {
     let target = crack(url)?;
     let agent = wide(req.user_agent);
-    let t = req.timeout_ms.min(i32::MAX as u32) as i32;
+    let wait = req.timeout_ms.min(i32::MAX as u32) as i32;
     // SAFETY: alle Zeichenketten sind nullterminiert und leben über die Aufrufe hinaus.
     let session = open_handle(unsafe {
         WinHttpOpen(agent.as_ptr(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, null(), null(), 0)
     })?;
     // SAFETY: gültiges Sitzungs-Handle.
-    check(unsafe { WinHttpSetTimeouts(session.0, t, t, t, t) })?;
+    check(unsafe { WinHttpSetTimeouts(session.0, wait, wait, wait, wait) })?;
     // SAFETY: gültiges Sitzungs-Handle, Host nullterminiert.
     let connect = open_handle(unsafe { WinHttpConnect(session.0, target.host.as_ptr(), target.port, 0) })?;
     let verb = wide(verb);
@@ -236,8 +237,8 @@ fn send(url: &str, verb: &str, body: &[u8], extra: &[(&str, &str)], req: &Reques
         headers.push_str("\r\n");
     }
     let headers: Vec<u16> = headers.encode_utf16().collect();
-    let body_len = u32::try_from(body.len()).map_err(|_| PortableError("Anfrage zu groß".into()))?;
-    let header_len = u32::try_from(headers.len()).map_err(|_| PortableError("Anfrage zu groß".into()))?;
+    let body_len = u32::try_from(body.len()).map_err(|_| PortableError(t("Anfrage zu groß", "Request too large").into()))?;
+    let header_len = u32::try_from(headers.len()).map_err(|_| PortableError(t("Anfrage zu groß", "Request too large").into()))?;
     let header_ptr = if headers.is_empty() { null() } else { headers.as_ptr() };
     let body_ptr: *const c_void = if body.is_empty() { null() } else { body.as_ptr().cast() };
     // SAFETY: Kopfzeilen und Rumpf leben bis nach dem Aufruf, Längen passen dazu.
@@ -248,7 +249,7 @@ fn send(url: &str, verb: &str, body: &[u8], extra: &[(&str, &str)], req: &Reques
     let status_text = query_header(&request, WINHTTP_QUERY_STATUS_CODE)?.unwrap_or_default();
     let status: u16 = match status_text.trim().parse() {
         Ok(s) if s > 0 => s,
-        _ => return Err(PortableError(format!("Ungültige Antwort des Servers (Status \"{}\")", status_text.trim()))),
+        _ => return Err(PortableError(tf("Ungültige Antwort des Servers (Status \"{}\")", "Invalid response from the server (status \"{}\")", &[status_text.trim()]))),
     };
     let content_length = query_header(&request, WINHTTP_QUERY_CONTENT_LENGTH)?.and_then(|s| s.trim().parse().ok());
     let content_encoding = query_header(&request, WINHTTP_QUERY_CONTENT_ENCODING)?.map(|s| s.trim().to_string());
@@ -294,7 +295,7 @@ pub fn read_all(mut resp: Response) -> Result<Vec<u8>> {
 }
 
 /// Statuscode aus einem Fehler von `get`/`post`, falls es ein HTTP-Fehler war.
-fn http_status(err: &PortableError) -> Option<u16> {
+pub fn http_status(err: &PortableError) -> Option<u16> {
     let rest = err.0.strip_prefix("HTTP ")?;
     let digits = rest.split(' ').next()?;
     digits.parse().ok()
@@ -307,13 +308,14 @@ pub fn read_json_url(url: &str) -> Result<serde_json::Value> {
         headers: &[("Accept", "application/vnd.github+json")],
         timeout_ms: QUERY_TIMEOUT_MS,
     };
-    let fail = |msg: &str| PortableError(format!("Die Versionsliste ist nicht erreichbar:\n{msg}"));
+    let fail = |msg: &str| PortableError(tf("Die Versionsliste ist nicht erreichbar:\n{}", "The version list cannot be reached:\n{}", &[msg]));
     let resp = get(url, &req).map_err(|e| match http_status(&e) {
         Some(403 | 429) => PortableError(
-            "Die Bezugsquelle hat die Anfrage abgelehnt - moeglicherweise ist\n\
-             das Limit fuer unangemeldete Zugriffe erreicht.\n\
-             Bitte spaeter erneut versuchen."
-                .into(),
+            t(
+                "Die Bezugsquelle hat die Anfrage abgelehnt, möglicherweise ist\ndas Limit für unangemeldete Zugriffe erreicht.\nBitte später erneut versuchen.",
+                "The download source refused the request, possibly because\nthe limit for anonymous access has been reached.\nPlease try again later.",
+            )
+            .into(),
         ),
         _ => fail(&e.0),
     })?;
@@ -326,7 +328,7 @@ pub fn post_xml(url: &str, body: &str, user_agent: &str) -> Result<Vec<u8>> {
     let req = Request { user_agent, headers: &[], timeout_ms: QUERY_TIMEOUT_MS };
     post(url, body.as_bytes(), "application/x-www-form-urlencoded", &req)
         .and_then(read_all)
-        .map_err(|e| PortableError(format!("Der Updateserver ist nicht erreichbar:\n{}", e.0)))
+        .map_err(|e| PortableError(tf("Der Updateserver ist nicht erreichbar:\n{}", "The update server cannot be reached:\n{}", &[&e.0])))
 }
 
 #[cfg(test)]

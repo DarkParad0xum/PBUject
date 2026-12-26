@@ -1,4 +1,4 @@
-# PBUject und Frameject
+# PBUject and Frameject
 
 MIT License
 
@@ -24,23 +24,23 @@ SOFTWARE.
 
 # 7-Zip
 
-Zum Entpacken liegt Bin\7zr.exe aus 7-Zip von Igor Pavlov bei, unverändert, unter der GNU LGPL. Quelltext und
-Lizenztext: https://www.7-zip.org
+For unpacking, Bin\7zr.exe from 7-Zip by Igor Pavlov is included, unmodified, under the GNU LGPL. Source code and
+license text: https://www.7-zip.org
 
-# Programmsymbole
+# Program icons
 
-Die Symbole der Browser und von Thunderbird sind Marken ihrer Hersteller und stehen hier nur, damit man die
-Einträge erkennt. Die Schilder an Firefox Beta, Firefox ESR und Thunderbird ESR sind hinzugefügt. Eine Verbindung zu den Herstellern besteht nicht.
+The icons of the browsers and of Thunderbird are trademarks of their makers and are shown here only to identify the
+entries. The badges on Firefox Beta, Firefox ESR and Thunderbird ESR were added. There is no affiliation with the makers.
 
-# Browser und Thunderbird
+# Browsers and Thunderbird
 
-Im Paket ist keiner davon enthalten. PBUject lädt sie bei der Installation direkt bei den Herstellern, das normale
-Chromium bei https://github.com/Hibbiki/chromium-win64, Ungoogled Chromium bei
-https://github.com/ungoogled-software/ungoogled-chromium-windows. Es gelten deren Bedingungen.
+None of them is included in the package. PBUject downloads them directly from the makers during installation, regular
+Chromium from https://github.com/Hibbiki/chromium-win64, Ungoogled Chromium from
+https://github.com/ungoogled-software/ungoogled-chromium-windows. Their terms apply.
 
-# Rust-Pakete
+# Rust packages
 
-Eingebaut sind diese Pakete, die Texte stehen darunter:
+These packages are built in, their texts follow below:
 
 accesskit 0.25.2: MIT OR Apache-2.0, https://github.com/AccessKit/accesskit
 accesskit_consumer 0.39.3: MIT OR Apache-2.0, https://github.com/AccessKit/accesskit
@@ -205,7 +205,7 @@ zmij 1.0.23: MIT, https://github.com/dtolnay/zmij
 zune-core 0.5.4: MIT OR Apache-2.0 OR Zlib, https://github.com/etemesi254/zune-image
 zune-jpeg 0.5.15: MIT OR Apache-2.0 OR Zlib, https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg
 
-Ohne eigene Lizenzdatei im Paket. Es gilt Apache-2.0, bei clipboard-win BSL-1.0, die Texte stehen unten:
+Without a license file of their own. Apache-2.0 applies, for clipboard-win BSL-1.0, the texts are below:
 
 accesskit 0.25.2, The AccessKit contributors
 accesskit_consumer 0.39.3, The AccessKit contributors

@@ -217,8 +217,10 @@ nicht, stattdessen je Build `firefox-<v>.<sprache>.win64.checksums` mit Zeilen
 `….installer.exe` liefert die Prüfsumme.
 
 Sprachcodes: Mozillas übliche Kürzel (`de`, `en-US`, `fr` …), vollständige Liste
-unter `https://product-details.mozilla.org/1.0/languages.json`. Eingestellt ist `de`
-(`LANG` in `src/sources/mozilla.rs`).
+unter `https://product-details.mozilla.org/1.0/languages.json`. In den Adressen steht dafür `{lang}`, eingesetzt wird die
+gewünschte. Steht dort ein fester Code, gilt er. Die angebotenen Sprachen führt `src/language.rs`, der Netztest `languages_live`
+vergleicht sie mit Mozilla. Fehlt eine Sprache, antwortet der Server mit 404. Bei Nightly werden die Pakete eines Baus bis zu
+42 Minuten versetzt hochgeladen, deshalb gelten Zeitstempel innerhalb von drei Stunden bei gleicher Version als derselbe Bau.
 
 ---
 
@@ -249,10 +251,18 @@ Gleicher Weg wie Firefox. **Großschreibung beachten:** `Thunderbird-latest` und
 Prüfsummen unter `https://ftp.mozilla.org/pub/thunderbird/releases/<version>/SHA256SUMS`.
 
 **Daily** liefert über die Weiterleitung nur die englische Fassung aus
-`/pub/thunderbird/nightly/latest-comm-central/`. Die deutsche liegt in
+`/pub/thunderbird/nightly/latest-comm-central/`. Alle Sprachen, auch `en-US`, liegen in
 `/pub/thunderbird/nightly/latest-comm-central-l10n/`
 (`thunderbird-<v>.de.win64.installer.exe`). Prüfsumme wie bei Firefox Nightly aus
 `….win64.checksums`.
+
+---
+
+## Sprache der Chromium-Familie
+
+Brave, Chrome, Chromium, Ungoogled Chromium, Iron, Edge und Opera bringen alle Sprachen in einem Paket mit und nehmen
+`--lang=<code>` beim Start an, in allen Kanälen gemessen am 26.12.2026. Der Parameter wirkt nur für diesen Start, ohne ihn gilt
+die Sprache von Windows. Vorhandene Sprachen sind die `.pak` in `locales` oder `Locales`, bei Opera in `localization`.
 
 ---
 

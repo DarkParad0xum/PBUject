@@ -1,5 +1,5 @@
 """Schreibt die Lizenzen aller eingebauten Rust-Pakete nach assets/LIZENZEN.txt, hinter den Vorspann aus
-werkzeuge/lizenzen-kopf.txt. Nach jeder Änderung an Cargo.lock aufrufen, ein Test prüft das.
+werkzeuge/lizenzen-kopf.txt. Dessen deutsche Fassung liegt in assets/lizenzen-kopf-de.txt. Nach jeder Änderung an Cargo.lock aufrufen, ein Test prüft das.
 
     python werkzeuge/lizenzen.py
 
@@ -68,9 +68,9 @@ def main():
     if unknown:
         sys.exit(f"Lizenztext fehlt: {', '.join(unknown)}")
     out = [(ROOT / "werkzeuge/lizenzen-kopf.txt").read_text(encoding="utf-8").replace("\r\n", "\n").strip()]
-    out.append("# Rust-Pakete\n\nEingebaut sind diese Pakete, die Texte stehen darunter:\n\n" + "\n".join(f"{p['name']} {p['version']}: {p['license']}, {p['repository'] or 'https://crates.io/crates/' + p['name']}" for p in packages))
+    out.append("\n".join(f"{p['name']} {p['version']}: {p['license']}, {p['repository'] or 'https://crates.io/crates/' + p['name']}" for p in packages))
     if missing:
-        out.append("Ohne eigene Lizenzdatei im Paket. Es gilt Apache-2.0, bei clipboard-win BSL-1.0, die Texte stehen unten:\n\n" + "\n".join(f"{p['name']} {p['version']}" + (f", {', '.join(p['authors'])}" if p["authors"] else "") for p in missing))
+        out.append("Without a license file of their own. Apache-2.0 applies, for clipboard-win BSL-1.0, the texts are below:\n\n" + "\n".join(f"{p['name']} {p['version']}" + (f", {', '.join(p['authors'])}" if p["authors"] else "") for p in missing))
     for text, users in sorted(groups.items(), key=lambda g: (-len(g[1]), g[1][0]["name"])):
         out.append("# " + ", ".join(sorted({p["name"] for p in users})) + "\n\n" + text)
     (ROOT / "assets/LIZENZEN.txt").write_text("\n\n".join(out) + "\n\n", encoding="utf-8", newline="\n")

@@ -39,6 +39,36 @@ pub fn compare_versions(installed: &str, offered: &str) -> Verdict {
     }
 }
 
+/// Minuten seit einem festen Tag aus dem Zeitstempel hinter dem ersten `-`, `164.0a1-20261226002958`.
+fn minutes(build: &str) -> Option<i64> {
+    let stamp = build.split_once('-')?.1;
+    if stamp.len() != 14 || !stamp.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let part = |r: std::ops::Range<usize>| stamp[r].parse::<i64>().ok();
+    let (mut year, month, day) = (part(0..4)?, part(4..6)?, part(6..8)?);
+    // Jahr ab März, dann liegt der Schalttag am Ende
+    if month <= 2 {
+        year -= 1;
+    }
+    let days = 365 * year + year / 4 - year / 100 + year / 400 + (153 * ((month + 9) % 12) + 2) / 5 + day;
+    Some((days * 24 + part(8..10)?) * 60 + part(10..12)?)
+}
+
+/// `true`, wenn das Angebot sicher aus einem späteren Bau stammt.
+pub fn later_run(installed: &str, offered: &str) -> bool {
+    matches!((minutes(installed), minutes(offered)), (Some(have), Some(offer)) if offer - have > 180)
+}
+
+/// Mozilla lädt die Sprachen eines Baus nacheinander hoch, bis zu 42 Minuten auseinander. `false`, wenn das
+/// Angebot von einem früheren Bau stammt. Ohne Zeitstempel ist es derselbe.
+pub fn same_run(installed: &str, offered: &str) -> bool {
+    match (minutes(installed), minutes(offered)) {
+        (Some(have), Some(offer)) => have - offer <= 180,
+        _ => true,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

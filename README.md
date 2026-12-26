@@ -1,53 +1,50 @@
 # PBUject
 
-*PBUject installs, starts and updates portable copies of Brave, Chrome, Chromium, Ungoogled Chromium, Iron, Edge, Opera,
-Firefox, LibreWolf and Thunderbird on Windows, including beta and nightly channels. Everything stays in one folder, no
-admin rights needed. The user interface and this documentation are German only for now, and Firefox and Thunderbird
-are installed in German.*
+[Deutsch](README.de.md)
 
-PBUject holt Browser und Thunderbird als portable Fassungen, startet sie und hält sie aktuell, auf Wunsch auch Beta, Nightly
-und weitere Kanäle. Alles liegt in einem Ordner: nichts wird in Windows installiert, Adminrechte braucht es nicht, und
-der Ordner lässt sich verschieben oder auf einem USB-Laufwerk mitnehmen.
+PBUject downloads portable copies of browsers and Thunderbird, starts them and keeps them up to date, including beta, nightly
+and other channels if you want them. Everything stays in one folder: nothing is installed into Windows, no admin rights are
+needed, and you can move the folder or take it with you on a USB drive.
 
-![Übersicht mit aufgeklappten Kanälen](docs/screenshots/uebersicht.png)
+![Overview with channels unfolded](docs/screenshots/en/overview.png)
 
-- **Getrennt:** Jede Anwendung und jeder Kanal hat eigene Programmdateien und ein eigenes Profil, alle laufen nebeneinander.
-- **Direkt von der Quelle:** Geladen wird bei den Herstellern, bei den beiden Chromium-Fassungen aus den GitHub-Projekten, die sie bauen.
-- **Geprüft:** Ohne passende SHA-256-Prüfsumme wird nichts installiert. Einzige Ausnahme ist Iron, siehe unten.
-- **Ohne Beiwerk:** kein Dienst, keine Aufgabe im Hintergrund, keine Laufzeit, die man vorher installieren muss.
+- **Separate:** Every application and every channel has its own program files and its own profile, and they all run side by side.
+- **Straight from the source:** Downloads come from the makers, and for the two Chromium editions from the GitHub projects that build them.
+- **Verified:** Nothing is installed without a matching SHA-256 checksum. The only exception is Iron, see below.
+- **In your language:** User interface in English and German, browsers in every language their maker offers.
+- **No extras:** no service, no background task, no runtime to install first.
 
-## Loslegen
+## Getting started
 
-Voraussetzung ist Windows 10 oder 11 mit 64 Bit.
+You need 64-bit Windows 10 or 11.
 
-1. `pbuject-<Version>-windows-x64-portable.zip` von der Seite **Releases** laden und entpacken, etwa nach `D:\`. Es
-   enthält den Ordner `Browser`. Nicht nach `C:\Programme`, dort fehlen die Schreibrechte.
-2. `PBUject.exe` starten und bei den gewünschten Browsern auf `Installieren` klicken.
-3. Zum Starten dient `Start` in der Übersicht oder das `... Portable.exe` im Ordner der Anwendung. Das reicht alle
-   Argumente und Adressen weiter und eignet sich als Ziel für Verknüpfungen.
+1. Download `pbuject-<version>-windows-x64-portable.zip` from the **Releases** page and unpack it, for example to `D:\`. It
+   contains the folder `Browser`. Do not use `C:\Program Files`, write access is missing there.
+2. Start `PBUject.exe` and click `Install` next to the browsers you want.
+3. To start a browser, use `Start` in the overview or the `... Portable.exe` in the folder of the application. It passes on all
+   arguments and addresses and is a suitable target for shortcuts.
 
-Die exe sind nicht signiert, Windows warnt deshalb womöglich beim ersten Start. Die Prüfsummen stehen bei jedem Release.
+The executables are not signed, so Windows may show a warning on the first start. The checksums are listed with every release.
 
-**Aktualisieren von PBUject selbst:** das neue Paket an derselben Stelle entpacken, sodass es den Ordner `Browser`
-überschreibt. Profile, Installationen und Einstellungen bleiben unberührt.
+**Updating PBUject itself:** unpack the new package in the same place so that it overwrites the folder `Browser`. Profiles,
+installations and settings are not touched.
 
-## Bedienung
+## Using PBUject
 
-Das Fenster zeigt pro Zeile die installierte und die verfügbare Version:
+Each row shows the installed and the available version:
 
-| Zeichen | Bedeutung |
+| Symbol | Meaning |
 | --- | --- |
-| grüner Punkt | aktuell |
-| roter Ring mit Punkt | Update verfügbar |
-| orangefarbener Ring | noch nicht installiert |
-| rotes Kreuz | Prüfung fehlgeschlagen |
+| green dot | up to date |
+| red ring with dot | update available |
+| orange ring | not installed yet |
+| red cross | check failed |
 
-`Installieren` und `Aktualisieren` arbeiten eine Zeile ab, `Alle aktualisieren` der Reihe nach alles, was installiert und
-veraltet ist.
+`Install` and `Update` handle a single row, `Update all` goes through everything that is installed and out of date.
 
-Der Pfeil vor einer Zeile klappt die weiteren Kanäle auf. Installierte Kanäle bleiben auch zugeklappt sichtbar.
+The arrow in front of a row unfolds the other channels. Installed channels stay visible when folded.
 
-| Anwendung | Kanäle |
+| Application | Channels |
 | --- | --- |
 | Brave | Beta, Nightly |
 | Chrome, Edge | Beta, Dev, Canary |
@@ -55,55 +52,69 @@ Der Pfeil vor einer Zeile klappt die weiteren Kanäle auf. Installierte Kanäle 
 | Firefox | Beta, Developer Edition, Nightly, ESR |
 | Thunderbird | Beta, Daily, ESR |
 
-Hinter den drei Strichen neben dem Symbol stehen Themes (helle und dunkle), Schriftart, Schriftgröße und:
+The menu behind the three lines next to the icon holds themes (light and dark), font, font size, the language of PBUject itself and:
 
-- **Downloadquellen:** die Adressen und Kennungen, mit denen PBUject nach neuen Versionen fragt. Ändert ein Hersteller
-  etwas, lässt sich das hier nachziehen. "Prüfen" zeigt, was die Angaben liefern, "Standard" stellt sie zurück.
-- **Ordner:** App-Ordner und Profilordner je Anwendung und Kanal. Verschoben wird dabei nichts. Der App-Ordner wird bei
-  jeder Aktualisierung komplett ersetzt, deshalb nimmt PBUject nur einen leeren oder einen, der diese Anwendung schon enthält.
+- **Browser language:** per application and channel, see below.
+- **Download sources:** the addresses and IDs PBUject uses to ask for new versions. If a maker changes something, you can
+  adjust it here. "Check" shows what the values return, "Default" resets them.
+- **Folders:** app folder and profile folder per application and channel. Nothing is moved. The app folder is replaced
+  completely with every update, so PBUject only accepts an empty one or one that already contains this application.
 
-![Fenster Downloadquellen](docs/screenshots/downloadquellen.png)
+![Download sources window](docs/screenshots/en/download-sources.png)
 
-Jede Anwendung hat außerdem einen eigenen Updater in ihrem Ordner (`Portable <App> Updater.exe`), der nur sie und ihre
-Kanäle zeigt. So lässt sich ein einzelner Ordner auch ohne den Rest weitergeben.
+### Language
 
-![Einzel-Updater für Edge mit verfügbarem Update](docs/screenshots/einzel-updater.png)
+PBUject itself is available in English and German. Unless you choose one, it follows Windows. If you choose a language in the
+menu, the browsers use it too, as long as they are set to "Automatic". Under "Browser language" you can set one for every
+application and channel:
 
-## Was wo liegt
+- **Brave, Chrome, Chromium, Ungoogled Chromium, Iron, Edge, Opera:** The package contains all languages, the choice takes effect at the next start.
+- **Firefox, Thunderbird:** Each language is a separate package. After changing it, the overview offers `Change language`,
+  nothing is downloaded on its own. The profile is kept.
+- **LibreWolf** is only available in English. You can add other languages as language packs in LibreWolf itself.
+
+![Browser language window](docs/screenshots/en/browser-language.png)
+
+Every application also has its own updater in its folder (`Portable <App> Updater.exe`) that shows only this application and
+its channels. This way you can pass on a single folder without the rest.
+
+![Updater for Edge with an update available](docs/screenshots/en/single-updater.png)
+
+## What is where
 
 ```
 Browser\
-├── PBUject.exe                 eine Oberfläche für alles
-├── PBUject.json                Aussehen, Fensterplätze, geänderte Downloadquellen
+├── PBUject.exe                 one window for everything
+├── PBUject.json                appearance, language, window positions, changed download sources
 ├── Bin\
-│   ├── 7zr.exe                 Entpacker, wird von allen genutzt
-│   └── Starter\                Starter der Kanäle, kommen mit der Installation in den Ordner
+│   ├── 7zr.exe                 unpacker, used by all
+│   └── Starter\                starters of the channels, copied to the folder during installation
 ├── Brave\
-│   ├── Brave Portable.exe      Starter, Ziel für Verknüpfungen
-│   ├── Portable Brave Updater.exe   eigener Updater nur für Brave und seine Kanäle
-│   ├── launcher.json           Profil, Startparameter und eigener App-Ordner
-│   ├── desktop.ini             gibt dem Ordner das Browsersymbol
-│   ├── App\                    die Programmdateien
+│   ├── Brave Portable.exe      starter, target for shortcuts
+│   ├── Portable Brave Updater.exe   updater just for Brave and its channels
+│   ├── launcher.json           profile, start parameters, language and custom app folder
+│   ├── desktop.ini             gives the folder the browser icon
+│   ├── App\                    the program files
 │   │   ├── brave.exe
-│   │   └── brave-portable.json installierte Version
-│   ├── Profile\                das portable Profil
+│   │   └── brave-portable.json installed version
+│   ├── Profile\                the portable profile
 │   │
-│   ├── Brave Beta Portable.exe erst nach der Installation der Beta
+│   ├── Brave Beta Portable.exe only after installing the beta
 │   ├── launcher Beta.json
-│   ├── Beta\                   Programmdateien der Beta
-│   └── Profile Beta\           Profil der Beta
-└── Chrome\  Chromium\  Ungoogled Chromium\  Iron\  Edge\  Opera\  Firefox\  LibreWolf\  Thunderbird\   (gleicher Aufbau)
+│   ├── Beta\                   program files of the beta
+│   └── Profile Beta\           profile of the beta
+└── Chrome\  Chromium\  Ungoogled Chromium\  Iron\  Edge\  Opera\  Firefox\  LibreWolf\  Thunderbird\   (same layout)
 ```
 
-Alle Pfade werden beim Start aus dem Programmordner berechnet, der Laufwerksbuchstabe spielt keine Rolle.
+All paths are derived from the program folder at startup, the drive letter does not matter.
 
-**Sichern** muss man nur die `Profile`-Ordner: Lesezeichen, Einstellungen, Erweiterungen und bei Thunderbird die
-Konten samt lokaler Mails. Die Programmdateien holt PBUject jederzeit neu. Chrome, Edge und die übrigen Chromium-Browser
-binden gespeicherte Passwörter und Cookies an das Windows-Konto, auf einem anderen Rechner lassen sie sich nicht lesen.
+**Back up** only the `Profile` folders: bookmarks, settings, extensions, and for Thunderbird the accounts including local mail.
+PBUject can download the program files again at any time. Chrome, Edge and the other Chromium browsers tie saved passwords and
+cookies to the Windows account, they cannot be read on another computer.
 
-### Startparameter (`launcher.json`)
+### Start parameters (`launcher.json`)
 
-Wird beim ersten Start angelegt, für einen Kanal als `launcher <Kanal>.json`:
+Created on the first start, for a channel as `launcher <channel>.json`:
 
 ```json
 {
@@ -112,55 +123,53 @@ Wird beim ersten Start angelegt, für einen Kanal als `launcher <Kanal>.json`:
 }
 ```
 
-- `user_data_dir`: relativ zum Ordner der Anwendung, damit alles portabel bleibt.
-  Absolute Pfade sind erlaubt, `null` überlässt der Anwendung ihr Standardprofil.
-- `app_dir`: eigener App-Ordner, fehlt beim üblichen. Beide Ordner stehen auch im Menü unter "Ordner".
-- `extra_args`: zusätzliche Startparameter. Bei Thunderbird steht hier ab Werk
-  `-no-remote`, damit kein bereits laufendes Thunderbird die Anfrage übernimmt.
+- `user_data_dir`: relative to the folder of the application, so that everything stays portable. Absolute paths are allowed,
+  `null` leaves the application with its default profile.
+- `app_dir`: custom app folder, absent for the usual one. Both folders are also in the menu under "Folders".
+- `language`: a language of its own, for example `fr`, absent for "Automatic". Also in the menu under "Browser language".
+- `extra_args`: additional start parameters. For Thunderbird this contains `-no-remote` by default, so that a Thunderbird that
+  is already running does not take over the request.
 
-## Gut zu wissen
+## Good to know
 
-- **Iron:** SRWare veröffentlicht keine Prüfsumme. Stattdessen müssen alle Programmdateien gültig vom Hersteller signiert sein.
-- **Selbst-Update der Browser:** Bei Firefox und Thunderbird schaltet PBUject es ab, sonst kämen sich beide in die Quere,
-  LibreWolf bringt das schon so mit. Iron hat keines. Chrome, Edge und Brave brauchen dafür einen Dienst, den die portable
-  Fassung nicht einrichtet. Opera hat dafür keinen verlässlichen Schalter: Aktualisiert es sich selbst, zeigt PBUject bis
-  zur nächsten eigenen Installation die alte Version an.
-- **Sprache:** Firefox und Thunderbird kommen auf Deutsch.
-- **Netz:** Es gelten der Proxy und der Zertifikatsspeicher von Windows.
-- **Abgebrochene Installation:** Wird der Austausch mittendrin beendet, holt PBUject beim nächsten Start den alten Stand zurück.
-- **Alle Quellen** mit Adressen, Kennungen und Prüfsummen stehen in [docs/kanaele.md](docs/kanaele.md).
+- **Iron:** SRWare publishes no checksum. Instead, all program files must carry a valid signature of the maker.
+- **Self-update of the browsers:** PBUject turns it off in Firefox and Thunderbird, otherwise the two would get in each other's
+  way. LibreWolf ships that way, Iron has none. Chrome, Edge and Brave need a service for it that the portable copy does not
+  set up. Opera has no reliable switch for it: if it updates itself, PBUject shows the old version until its own next installation.
+- **Network:** The proxy and the certificate store of Windows are used.
+- **Interrupted installation:** If the replacement is cut off halfway, PBUject restores the previous state at the next start.
+- **All sources** with addresses, IDs and checksums are listed in [docs/kanaele.md](docs/kanaele.md) (in German).
 
-## Selbst bauen
+## Building it yourself
 
-Nötig sind Rust (Target `x86_64-pc-windows-msvc`), die Visual Studio Build Tools und PowerShell. `cargo.exe` wird aus
-`%USERPROFILE%\.cargo\bin` aufgerufen und muss nicht im PATH liegen.
+You need Rust (target `x86_64-pc-windows-msvc`), the Visual Studio Build Tools and PowerShell. `cargo.exe` is called from
+`%USERPROFILE%\.cargo\bin` and does not have to be in the PATH.
 
 ```powershell
 .\build.ps1
 ```
 
-Das Ergebnis liegt in `release\Browser`, das Paket mit `SHA256SUMS.txt` in `release\<Version>`. Beide Ordner werden bei
-jedem Bau geleert.
+The result is in `release\Browser`, the package with `SHA256SUMS.txt` in `release\<version>`. Both folders are emptied with every build.
 
-Tests: `cargo test`. Ihre Arbeitsordner liegen unter `target\tests`, die Umgebungsvariable `PU_TESTDIR` überschreibt das.
-Netztests laufen nur mit `cargo test -- --ignored`: `live_alle` fragt alle Quellen ab, `channels_live` installiert und
-`start_live` startet Kanäle wirklich (`PU_LIVE_DIR`, `PU_LIVE_KEYS`).
+Tests: `cargo test`. Their working folders are under `target\tests`, the environment variable `PU_TESTDIR` overrides that.
+Network tests only run with `cargo test -- --ignored`: `live_alle` queries all sources, `languages_live` compares the language
+lists with Mozilla, `channels_live` really installs channels and `start_live` starts them (`PU_LIVE_DIR`, `PU_LIVE_KEYS`,
+`PU_LIVE_LANG`). Comments and commit messages are in German.
 
-| Ort | Inhalt |
+| Location | Content |
 | --- | --- |
-| `src\` | der Kern als Library, Quellen unter `src\sources\`, Oberfläche unter `src\ui\` |
-| `src\bin\` | die Programme: `updater` (Übersicht), `updater_*` (Einzel-Updater), `launcher_*` (Starter) |
-| `res\`, `icons\`, `assets\` | Symbole, Manifest, Versionsangaben, `7zr.exe` |
-| `vendor\frameject\` | Fenster, Themes, Schrift und Dialoge, eine Kopie, die ein Test auf Änderungen prüft |
-| `werkzeuge\` | `lizenzen.py` nach Änderungen an den Rust-Paketen, `symbole-holen.ps1` und `symbole.py` für die Symbole |
+| `src\` | the core as a library, sources in `src\sources\`, user interface in `src\ui\` |
+| `src\bin\` | the programs: `updater` (overview), `updater_*` (single updaters), `launcher_*` (starters) |
+| `res\`, `icons\`, `assets\` | icons, manifest, version details, `7zr.exe` |
+| `vendor\frameject\` | windows, themes, font and dialogs, a copy that a test checks for changes |
+| `werkzeuge\` | `lizenzen.py` after changes to the Rust packages, `symbole-holen.ps1` and `symbole.py` for the icons |
 
-## Lizenz und Marken
+## License and trademarks
 
-PBUject steht unter der [MIT-Lizenz](LICENSE), ebenso die Kopie von Frameject. Die Lizenzen der eingebauten Pakete stehen in
-[assets/LIZENZEN.txt](assets/LIZENZEN.txt) und im Programm unter "Über PBUject". Zum Entpacken liegt `7zr.exe` aus
-[7-Zip](https://www.7-zip.org) von Igor Pavlov bei, unverändert, unter der GNU LGPL.
+PBUject is released under the [MIT License](LICENSE), as is the copy of Frameject. The licenses of the built-in packages are in
+[assets/LIZENZEN.txt](assets/LIZENZEN.txt) and in the program under "About PBUject". For unpacking, `7zr.exe` from
+[7-Zip](https://www.7-zip.org) by Igor Pavlov is included, unmodified, under the GNU LGPL.
 
-Im Paket ist kein Browser enthalten. Für jeden gelten die Bedingungen seines Herstellers. Namen und Symbole der Browser und
-von Thunderbird sind Marken ihrer Inhaber und stehen hier nur, damit man die Einträge erkennt. Eine Verbindung zu ihnen
-besteht nicht. Firefox Beta, Firefox ESR und Thunderbird ESR tragen ein zusätzliches Schild, weil ihr Symbol sonst dem der
-normalen Fassung gleicht.
+No browser is included in the package. The terms of the respective maker apply to each of them. Names and icons of the browsers
+and of Thunderbird are trademarks of their owners and are used here only to identify the entries. There is no affiliation with
+them. Firefox Beta, Firefox ESR and Thunderbird ESR carry an extra badge because their icon otherwise looks like the regular one.

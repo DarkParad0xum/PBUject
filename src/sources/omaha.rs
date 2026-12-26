@@ -7,6 +7,7 @@
 
 use crate::error::{PortableError, Result};
 use crate::spec::Release;
+use frameject::i18n::{t, tf};
 use roxmltree::{Document, Node};
 
 fn err(text: &str) -> PortableError {
@@ -29,7 +30,7 @@ pub fn parse(xml: &[u8]) -> Result<Release> {
 
 /// `https_only` false entspricht dem Verhalten von `browser_brave.py` (jede Adresse zählt).
 pub fn parse_with(xml: &[u8], https_only: bool) -> Result<Release> {
-    let unreadable = |detail: &str| PortableError(format!("Antwort des Updateservers ist unlesbar:\n{detail}"));
+    let unreadable = |detail: &str| PortableError(tf("Antwort des Updateservers ist unlesbar:\n{}", "The response of the update server cannot be read:\n{}", &[detail]));
     let text = std::str::from_utf8(xml).map_err(|e| unreadable(&e.to_string()))?;
     let doc = Document::parse(text).map_err(|e| unreadable(&e.to_string()))?;
     let root = doc.root_element();
@@ -39,18 +40,15 @@ pub fn parse_with(xml: &[u8], https_only: bool) -> Result<Release> {
         .children()
         .filter(|n| n.is_element() && n.tag_name().name() == "app")
         .find_map(|app| child(app, "updatecheck"))
-        .ok_or_else(|| err("Antwort des Updateservers enthaelt kein Update-Ergebnis."))?;
+        .ok_or_else(|| err(t("Antwort des Updateservers enthält kein Update-Ergebnis.", "The response of the update server contains no update result.")))?;
 
     let status = updatecheck.attribute("status");
     if status != Some("ok") {
         // Python formatiert ein fehlendes Attribut als 'None'.
-        return Err(PortableError(format!(
-            "Der Updateserver meldet den Status '{}'.",
-            status.unwrap_or("None")
-        )));
+        return Err(PortableError(tf("Der Updateserver meldet den Status '{}'.", "The update server reports the status '{}'.", &[status.unwrap_or("None")])));
     }
 
-    let no_package = || err("Antwort des Updateservers enthaelt keine Paketangaben.");
+    let no_package = || err(t("Antwort des Updateservers enthält keine Paketangaben.", "The response of the update server contains no package details."));
     let manifest = child(updatecheck, "manifest").ok_or_else(no_package)?;
     let package = child(manifest, "packages")
         .and_then(|p| child(p, "package"))
@@ -69,9 +67,9 @@ pub fn parse_with(xml: &[u8], https_only: bool) -> Result<Release> {
         .unwrap_or_default();
     if bases.is_empty() {
         return Err(err(if https_only {
-            "Antwort des Updateservers enthaelt keine sichere Download-Adresse."
+            t("Antwort des Updateservers enthält keine sichere Download-Adresse.", "The response of the update server contains no secure download address.")
         } else {
-            "Antwort des Updateservers enthaelt keine Download-Adresse."
+            t("Antwort des Updateservers enthält keine Download-Adresse.", "The response of the update server contains no download address.")
         }));
     }
 
@@ -89,6 +87,7 @@ pub fn parse_with(xml: &[u8], https_only: bool) -> Result<Release> {
         size,
         sha256: super::normalize_sha256(package.attribute("hash_sha256").unwrap_or(""))?,
         urls: bases.iter().map(|b| format!("{}/{filename}", b.trim_end_matches('/'))).collect(),
+        lang: None,
     })
 }
 

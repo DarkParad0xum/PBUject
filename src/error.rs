@@ -1,4 +1,4 @@
-//! Einheitlicher Fehlertyp: ein fertiger, deutscher Text für den Benutzer.
+//! Einheitlicher Fehlertyp: ein fertiger Text für den Benutzer, in der Sprache der Oberfläche.
 
 use std::fmt;
 

@@ -1,6 +1,7 @@
 //! Bezugsquelle einer Anwendung: wie sie ausgewertet wird und welche Angaben dafür nötig sind.
 //! Die Angaben sind im Fenster "Downloadquellen" änderbar, gespeichert werden nur Abweichungen.
 
+use frameject::i18n::{t, tf};
 use super::{brave, chrome, edge, github, iron, librewolf, mozilla, nightly, opera};
 use crate::error::{PortableError, Result};
 use crate::json_out::{read_object, update_object};
@@ -8,6 +9,9 @@ use crate::spec::{AppSpec, Release};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
+
+/// Steht in Mozillas Adressen für den Code der Sprache
+pub const LANG_SLOT: &str = "{lang}";
 
 /// Abschnitt in `PBUject.json`
 const SECTION: &str = "quellen";
@@ -22,7 +26,8 @@ pub enum Rule {
 #[derive(Clone, Copy, Debug)]
 pub struct Field {
     pub id: &'static str,
-    pub label: &'static str,
+    /// Deutsch und Englisch
+    pub names: (&'static str, &'static str),
     pub default: &'static str,
     pub rule: Rule,
     /// Platzhalter, der vorkommen muss
@@ -30,19 +35,23 @@ pub struct Field {
 }
 
 impl Field {
+    pub fn label(&self) -> &'static str {
+        t(self.names.0, self.names.1)
+    }
+
     /// Was an `value` nicht stimmt.
     pub fn problem(&self, value: &str) -> Option<String> {
         let value = value.trim();
         if value.is_empty() {
-            return Some(format!("{} fehlt.", self.label));
+            return Some(tf("{} fehlt.", "{} is missing.", &[self.label()]));
         }
         if self.rule == Rule::Https && value.strip_prefix("https://").is_none_or(|rest| rest.is_empty() || rest.starts_with('/')) {
-            return Some(format!("{} muss mit https:// beginnen.", self.label));
+            return Some(tf("{} muss mit https:// beginnen.", "{} must start with https://.", &[self.label()]));
         }
         if value.chars().any(char::is_control) || (self.rule == Rule::Https && value.contains(' ')) {
-            return Some(format!("{} enthält unerlaubte Zeichen.", self.label));
+            return Some(tf("{} enthält unerlaubte Zeichen.", "{} contains invalid characters.", &[self.label()]));
         }
-        self.needs.filter(|n| !value.contains(n)).map(|n| format!("In {} fehlt {n}.", self.label))
+        self.needs.filter(|n| !value.contains(n)).map(|n| tf("In {} fehlt {}.", "{} lacks {}.", &[self.label(), n]))
     }
 }
 
@@ -71,12 +80,16 @@ pub struct Source {
 /// Feld -> Wert, nur was vom Standard abweicht.
 pub type Changes = BTreeMap<String, String>;
 
-const fn url(id: &'static str, label: &'static str, default: &'static str) -> Field {
-    Field { id, label, default, rule: Rule::Https, needs: None }
+const fn pair(de: &'static str, en: &'static str) -> (&'static str, &'static str) {
+    (de, en)
 }
 
-const fn text(id: &'static str, label: &'static str, default: &'static str) -> Field {
-    Field { id, label, default, rule: Rule::Text, needs: None }
+const fn url(id: &'static str, names: (&'static str, &'static str), default: &'static str) -> Field {
+    Field { id, names, default, rule: Rule::Https, needs: None }
+}
+
+const fn text(id: &'static str, names: (&'static str, &'static str), default: &'static str) -> Field {
+    Field { id, names, default, rule: Rule::Text, needs: None }
 }
 
 const fn with_version(field: Field) -> Field {
@@ -84,39 +97,39 @@ const fn with_version(field: Field) -> Field {
 }
 
 pub const fn omaha_fields(address: &'static str, app_id: &'static str, ap: &'static str) -> [Field; 3] {
-    [url("adresse", "Adresse", address), text("app_id", "App-ID", app_id), text("kanal", "Kanalkennung", ap)]
+    [url("adresse", pair("Adresse", "Address"), address), text("app_id", pair("App-ID", "App ID"), app_id), text("kanal", pair("Kanalkennung", "Channel ID"), ap)]
 }
 
 const EDGE_API: &str = "https://msedge.api.cdp.microsoft.com/api/v1.1";
 
 /// Ohne Versionsliste, es gilt die Version der Schnittstelle.
 pub const fn edge_rollout_fields(name: &'static str) -> [Field; 2] {
-    [url("adresse", "Schnittstelle", EDGE_API), text("name", "Name", name)]
+    [url("adresse", pair("Schnittstelle", "Update service"), EDGE_API), text("name", pair("Name", "Name"), name)]
 }
 
 pub const fn edge_fields(name: &'static str, product: &'static str) -> [Field; 4] {
     let [api, name] = edge_rollout_fields(name);
-    [api, name, url("liste", "Versionsliste", "https://edgeupdates.microsoft.com/api/products?view=enterprise"), text("produkt", "Produkt", product)]
+    [api, name, url("liste", pair("Versionsliste", "Version list"), "https://edgeupdates.microsoft.com/api/products?view=enterprise"), text("produkt", pair("Produkt", "Product"), product)]
 }
 
 pub const fn opera_fields(dir: &'static str, file: &'static str, fallback: &'static str, product: &'static str) -> [Field; 4] {
-    [url("verzeichnis", "Verzeichnis", dir), with_version(text("datei", "Dateiname", file)), url("ausweich", "Ausweichadresse", fallback), text("produkt", "Produktname", product)]
+    [url("verzeichnis", pair("Verzeichnis", "Directory"), dir), with_version(text("datei", pair("Dateiname", "File name"), file)), url("ausweich", pair("Ausweichadresse", "Fallback address"), fallback), text("produkt", pair("Produktname", "Product name"), product)]
 }
 
 pub const fn mozilla_fields(address: &'static str, sums: &'static str) -> [Field; 2] {
-    [url("adresse", "Adresse", address), with_version(url("pruefsummen", "Prüfsummen", sums))]
+    [url("adresse", pair("Adresse", "Address"), address), with_version(url("pruefsummen", pair("Prüfsummen", "Checksums"), sums))]
 }
 
 pub const fn nightly_fields(dir: &'static str) -> [Field; 1] {
-    [url("verzeichnis", "Verzeichnis", dir)]
+    [url("verzeichnis", pair("Verzeichnis", "Directory"), dir)]
 }
 
 pub const fn github_fields(list: &'static str, suffix: &'static str) -> [Field; 2] {
-    [url("adresse", "Ausgabenliste", list), text("endung", "Endung der Datei", suffix)]
+    [url("adresse", pair("Ausgabenliste", "Release list"), list), text("endung", pair("Endung der Datei", "File extension"), suffix)]
 }
 
 pub const fn iron_fields(address: &'static str) -> [Field; 1] {
-    [url("adresse", "Adresse", address)]
+    [url("adresse", pair("Adresse", "Address"), address)]
 }
 
 impl Source {
@@ -131,8 +144,13 @@ impl Source {
         self.fields.iter().find_map(|f| f.problem(self.value(changes, f.id)))
     }
 
-    /// Fragt die Quelle nach der neuesten Version.
-    pub fn fetch(&self, changes: &Changes) -> Result<Release> {
+    /// Wie `fetch`, für eine Sprache, die sich nur nach Windows richtet.
+    pub fn fetch_automatic(&self, changes: &Changes, lang: &str) -> Result<Release> {
+        or_english(lang, |l| self.fetch(changes, l))
+    }
+
+    /// Fragt die Quelle nach der neuesten Version. `lang` zählt nur, wo es je Sprache ein Paket gibt.
+    pub fn fetch(&self, changes: &Changes, lang: &str) -> Result<Release> {
         if let Some(problem) = self.problem(changes) {
             return Err(PortableError(problem));
         }
@@ -142,16 +160,41 @@ impl Source {
             Kind::Chrome => chrome::fetch_release(v("adresse"), v("app_id"), v("kanal")),
             Kind::Edge => edge::fetch_release(v("adresse"), v("name"), v("liste"), v("produkt")),
             Kind::Opera => opera::fetch_release(v("verzeichnis"), v("datei"), v("ausweich"), v("produkt")),
-            Kind::Mozilla => mozilla::fetch_release(v("adresse"), v("pruefsummen")),
-            Kind::MozillaNightly => nightly::fetch_release(v("verzeichnis")),
+            Kind::Mozilla => mozilla::fetch_release(v("adresse"), v("pruefsummen"), lang),
+            Kind::MozillaNightly => nightly::fetch_release(v("verzeichnis"), lang),
             Kind::GitHub => github::fetch_release(v("adresse"), v("endung")),
             Kind::LibreWolf => librewolf::fetch_release(v("adresse"), v("endung")),
             Kind::Iron => iron::fetch_release(v("adresse")),
         }?;
         if release.sha256.is_empty() && self.kind != Kind::Iron {
-            return Err(PortableError(crate::download::NO_CHECKSUM.into()));
+            return Err(PortableError(crate::download::no_checksum().into()));
         }
         Ok(release)
+    }
+}
+
+/// Sprache, die jemand in seiner eigenen Adresse festgelegt hat. Dagegen kommt keine Auswahl an.
+pub fn fixed_language(source: &Source, changes: &Changes) -> Option<String> {
+    let url = changes.get("adresse").filter(|u| source.kind == Kind::Mozilla && !u.contains(LANG_SLOT))?;
+    let code = url.split(['?', '&']).find_map(|p| p.strip_prefix("lang="))?;
+    crate::language::valid(code).then(|| code.into())
+}
+
+/// `false`, wenn jemand eine eigene Adresse ohne Platz für die Sprache eingetragen hat.
+pub fn takes_language(source: &Source, changes: &Changes) -> bool {
+    source.kind != Kind::Mozilla || changes.get("adresse").is_none_or(|u| u.contains(LANG_SLOT))
+}
+
+/// Sprache der Pakete, die vor 2.4.2 geladen wurden: Deutsch, bei eigener Adresse die dort genannte. `None`: unbekannt.
+pub fn language_before(source: &Source, changes: &Changes) -> Option<String> {
+    if takes_language(source, changes) { Some("de".into()) } else { fixed_language(source, changes) }
+}
+
+/// Gibt es diese Ausgabe nicht in der Sprache, tut es Englisch.
+fn or_english(lang: &str, fetch: impl Fn(&str) -> Result<Release>) -> Result<Release> {
+    match fetch(lang) {
+        Err(e) if e == super::no_language(lang) => fetch("en-US"),
+        other => other,
     }
 }
 
@@ -227,6 +270,28 @@ mod tests {
     }
 
     #[test]
+    fn english_only_when_the_language_is_missing() {
+        let release = |lang: &str| Release { build: "1".into(), display: "1".into(), filename: String::new(), size: 0, sha256: String::new(), urls: Vec::new(), lang: Some(lang.into()) };
+        let esr = |lang: &str| if lang == "fr" || lang == "en-US" { Ok(release(lang)) } else { Err(crate::sources::no_language(lang)) };
+        assert_eq!(or_english("fr", esr).unwrap().lang.as_deref(), Some("fr"));
+        assert_eq!(or_english("sat", esr).unwrap().lang.as_deref(), Some("en-US"));
+        let calls = std::cell::Cell::new(0);
+        let offline = |_: &str| {
+            calls.set(calls.get() + 1);
+            Err(PortableError("kein Netz".into()))
+        };
+        assert!(or_english("sat", offline).is_err() && calls.get() == 1);
+    }
+
+    #[test]
+    fn language_of_older_installations() {
+        let before = |url: &str| language_before(&crate::apps::FIREFOX.source, &Changes::from([("adresse".into(), url.into())]));
+        assert_eq!(language_before(&crate::apps::FIREFOX.source, &Changes::new()).as_deref(), Some("de"));
+        assert_eq!(before("https://x/?product=a&lang=fr").as_deref(), Some("fr"));
+        assert_eq!(before("https://x/?product=a"), None, "Mozilla liefert dann Englisch, installiert ist es auch schon");
+    }
+
+    #[test]
     fn werte_und_probleme() {
         let s = &BRAVE_BETA.source;
         assert_eq!(s.value(&Changes::new(), "kanal"), "x64-be");
@@ -239,7 +304,7 @@ mod tests {
         assert!(s.problem(&one("adresse", "https://x/a b")).is_some());
         assert_eq!(OPERA.source.problem(&one("datei", "Opera.exe")).as_deref(), Some("In Dateiname fehlt {version}."));
         assert!(FIREFOX.source.problem(&one("pruefsummen", "https://x/SHA256SUMS")).is_some());
-        assert!(s.fetch(&one("adresse", "http://x")).is_err(), "ohne Netzzugriff abgelehnt");
+        assert!(s.fetch(&one("adresse", "http://x"), "de").is_err(), "ohne Netzzugriff abgelehnt");
     }
 
     #[test]
@@ -257,6 +322,21 @@ mod tests {
         assert_eq!(Overrides::load(&path), o);
         Overrides::default().save(&path).unwrap();
         assert_eq!(read_object(&path)["quellen"]["brave-beta"], serde_json::json!({"fremd": 1}));
+    }
+
+    #[test]
+    fn languages_in_addresses() {
+        for spec in crate::apps::all().filter(|s| s.source.kind == Kind::Mozilla) {
+            assert!(spec.source.value(&Changes::new(), "adresse").contains(LANG_SLOT), "{}", spec.key);
+        }
+        let own = |url: &str| fixed_language(&crate::apps::FIREFOX.source, &Changes::from([("adresse".into(), url.into())]));
+        assert_eq!(own("https://x/?product=a&lang=fr").as_deref(), Some("fr"));
+        assert_eq!(own("https://x/?lang=pt-BR&os=win64").as_deref(), Some("pt-BR"));
+        for free in ["https://x/?product=a&lang={lang}", "https://x/?product=a", "https://x/?lang=../x"] {
+            assert_eq!(own(free), None, "{free}");
+        }
+        assert_eq!(fixed_language(&crate::apps::FIREFOX.source, &Changes::new()), None);
+        assert_eq!(fixed_language(&crate::apps::BRAVE.source, &Changes::from([("adresse".into(), "https://x/?lang=fr".into())])), None);
     }
 
     #[test]
@@ -278,7 +358,7 @@ mod tests {
     #[ignore]
     fn live_alle() {
         let results: Vec<_> = std::thread::scope(|s| {
-            let jobs: Vec<_> = crate::apps::all().map(|a| (a.key, s.spawn(|| a.source.fetch(&Changes::new())))).collect();
+            let jobs: Vec<_> = crate::apps::all().map(|a| (a.key, s.spawn(|| a.source.fetch(&Changes::new(), "de")))).collect();
             jobs.into_iter().map(|(k, j)| (k, j.join().unwrap())).collect()
         });
         let mut bad = Vec::new();

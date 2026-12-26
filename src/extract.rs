@@ -3,6 +3,7 @@
 
 use crate::download::Progress;
 use crate::error::{PortableError, Result};
+use frameject::i18n::{t, tf};
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Read, Seek, SeekFrom};
@@ -85,14 +86,14 @@ pub fn extract_7zip(seven_zip: &Path, archive: &Path, dest: &Path) -> Result<()>
         .stdin(Stdio::null())
         .creation_flags(CREATE_NO_WINDOW)
         .output()
-        .map_err(|e| PortableError(format!("7-Zip konnte nicht gestartet werden:\n{e}")))?;
+        .map_err(|e| PortableError(tf("7-Zip konnte nicht gestartet werden:\n{}", "7-Zip could not be started:\n{}", &[&e.to_string()])))?;
     if !output.status.success() {
         let stderr = decode_oem(&output.stderr);
         let shown = if stderr.trim().is_empty() { decode_oem(&output.stdout) } else { stderr };
-        return Err(PortableError(format!(
+        return Err(PortableError(tf(
             "7-Zip konnte '{}' nicht entpacken:\n{}",
-            file_name_lossy(archive),
-            last_chars(&shown, 600)
+            "7-Zip could not unpack '{}':\n{}",
+            &[&file_name_lossy(archive), &last_chars(&shown, 600)],
         )));
     }
     Ok(())
@@ -103,7 +104,7 @@ pub fn extract_7zip(seven_zip: &Path, archive: &Path, dest: &Path) -> Result<()>
 pub fn extract_zip(archive: &Path, dest: &Path, on_progress: Option<Progress>) -> Result<()> {
     let name = file_name_lossy(archive);
     let fail = |e: &dyn std::fmt::Display| {
-        PortableError(format!("'{name}' konnte nicht entpackt werden:\n{e}"))
+        PortableError(tf("'{}' konnte nicht entpackt werden:\n{}", "'{}' could not be unpacked:\n{}", &[&name, &e.to_string()]))
     };
     let file = fs::File::open(archive).map_err(|e| fail(&e))?;
     let mut zip = zip::ZipArchive::new(file).map_err(|e| fail(&e))?;
@@ -146,14 +147,14 @@ fn cut_rar(exe: &Path, rar: &Path) -> io::Result<()> {
     let mut file = fs::File::open(exe)?;
     let mut head = Vec::new();
     file.by_ref().take(LIMIT).read_to_end(&mut head)?;
-    let start = head.windows(MARK.len()).position(|w| w == MARK).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "kein RAR enthalten"))?;
+    let start = head.windows(MARK.len()).position(|w| w == MARK).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, t("kein RAR enthalten", "contains no RAR")))?;
     file.seek(SeekFrom::Start(start as u64))?;
     io::copy(&mut file, &mut fs::File::create(rar)?).map(|_| ())
 }
 
 /// Entpackt ein selbstentpackendes RAR mit dem `tar.exe` von Windows, 7zr kann kein RAR.
 pub fn extract_rar(exe: &Path, dest: &Path) -> Result<()> {
-    let fail = |e: String| PortableError(format!("'{}' konnte nicht entpackt werden:\n{e}", file_name_lossy(exe)));
+    let fail = |e: String| PortableError(tf("'{}' konnte nicht entpackt werden:\n{}", "'{}' could not be unpacked:\n{}", &[&file_name_lossy(exe), &e]));
     fs::create_dir_all(dest).map_err(|e| fail(e.to_string()))?;
     let rar = dest.with_extension("rar");
     cut_rar(exe, &rar).map_err(|e| fail(e.to_string()))?;
@@ -166,14 +167,14 @@ pub fn extract_rar(exe: &Path, dest: &Path) -> Result<()> {
         .stdin(Stdio::null())
         .creation_flags(CREATE_NO_WINDOW)
         .output()
-        .map_err(|e| fail(format!("tar.exe von Windows fehlt oder startet nicht: {e}")))?;
+        .map_err(|e| fail(tf("tar.exe von Windows fehlt oder startet nicht: {}", "tar.exe of Windows is missing or does not start: {}", &[&e.to_string()])))?;
     let _ = fs::remove_file(&rar);
     if !output.status.success() {
         return Err(fail(last_chars(&decode_oem(&output.stderr), 600)));
     }
     // Müll nach der Kennung hält tar für ein leeres Archiv
     if walk_files(dest).is_empty() {
-        return Err(fail("Es ist nichts darin.".into()));
+        return Err(fail(t("Es ist nichts darin.", "It is empty.").into()));
     }
     Ok(())
 }
@@ -222,9 +223,9 @@ pub fn find_dir_with_exe(stage: &Path, exe_name: &str) -> Result<PathBuf> {
     let hint = if entries.is_empty() {
         String::new()
     } else {
-        format!("\n\nGefunden wurde stattdessen:\n  {}", entries.join("\n  "))
+        tf("\n\nGefunden wurde stattdessen:\n  {}", "\n\nFound instead:\n  {}", &[&entries.join("\n  ")])
     };
-    Err(PortableError(format!("Im entpackten Archiv wurde '{exe_name}' nicht gefunden.{hint}")))
+    Err(PortableError(tf("Im entpackten Archiv wurde '{}' nicht gefunden.{}", "'{}' was not found in the unpacked archive.{}", &[exe_name, &hint])))
 }
 
 /// Findet das innere Archiv eines selbstentpackenden Installers (sortiert, erstes).
@@ -234,7 +235,7 @@ pub fn find_inner_archive(stage: &Path, suffix: &str) -> Result<PathBuf> {
         .into_iter()
         .find(|f| file_name_lossy(f).to_lowercase().ends_with(&suffix))
         .ok_or_else(|| {
-            PortableError(format!("Im Installer wurde kein inneres Archiv ({suffix}) gefunden."))
+            PortableError(tf("Im Installer wurde kein inneres Archiv ({}) gefunden.", "No inner archive ({}) was found in the installer.", &[&suffix]))
         })
 }
 

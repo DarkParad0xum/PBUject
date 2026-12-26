@@ -1,6 +1,7 @@
 //! Installiert Kanäle wirklich, mit Netz: `PU_LIVE_DIR=<leerer Ordner> cargo test --test channels_live -- --ignored --nocapture`.
 //! `PU_LIVE_KEYS=brave-beta,opera-gx` installiert genau diese, auch über den Bestand. Ohne Angabe alle Kanäle
 //! und das normale Chromium, was schon da ist, wird dann übersprungen.
+//! `PU_LIVE_LANG=fr` wählt die Sprache für Firefox und Thunderbird.
 
 use pbuject::sources::Changes;
 use pbuject::state::installed_release;
@@ -15,6 +16,7 @@ const JOBS: usize = 4;
 fn install_channels() {
     let base = PathBuf::from(std::env::var("PU_LIVE_DIR").expect("PU_LIVE_DIR fehlt"));
     let keys = std::env::var("PU_LIVE_KEYS").unwrap_or_default();
+    let lang = std::env::var("PU_LIVE_LANG").unwrap_or("de".into());
     std::fs::create_dir_all(base.join("Bin")).unwrap();
     std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), r"\res\bin\7zr.exe"), base.join("Bin").join("7zr.exe")).unwrap();
     let wanted = |s: &&pbuject::AppSpec| if keys.is_empty() { s.channel.is_some() || s.key == "chromium-stable" } else { keys.split(',').any(|k| k == s.key) };
@@ -31,7 +33,7 @@ fn install_channels() {
                     continue;
                 }
                 let start = std::time::Instant::now();
-                let done = spec.source.fetch(&Changes::new()).and_then(|r| pbuject::install::install_release(spec, &root, &r, &mut |_| {}, &mut |_, _| {}).map(|_| r));
+                let done = spec.source.fetch(&Changes::new(), &lang).and_then(|r| pbuject::install::install_release(spec, &root, &r, &mut |_| {}, &mut |_, _| {}).map(|_| r));
                 match done {
                     Ok(r) => println!("{}: {} nach {} s", spec.key, r.display, start.elapsed().as_secs()),
                     Err(e) => {

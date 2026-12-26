@@ -17,6 +17,8 @@ pub struct Release {
     pub sha256: String,
     /// Vollständige Download-Adressen.
     pub urls: Vec<String>,
+    /// Sprache des Pakets, nur wo es je Sprache ein eigenes gibt.
+    pub lang: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -4,10 +4,11 @@
 //! Der Programmordner wird bei jeder Aktualisierung komplett ersetzt. Ein eigener wird deshalb nur
 //! angenommen, wenn er fehlt, leer ist oder schon diese Anwendung enthält.
 
-use crate::config::read_config;
+use crate::config::edit_config;
 use crate::error::{PortableError, Result};
-use crate::json_out::{read_object, to_python_json, write_file};
+use crate::json_out::read_object;
 use crate::spec::AppSpec;
+use frameject::i18n::{t, tf};
 use serde_json::Value;
 use std::path::{Component, Path, PathBuf, Prefix};
 
@@ -95,17 +96,15 @@ pub fn load(spec: &AppSpec, root: &Path) -> Folders {
 
 /// Ändert nur die beiden Angaben. Verschoben wird nichts.
 pub fn save(spec: &AppSpec, root: &Path, folders: &Folders) -> Result<()> {
-    let fail = |e: std::io::Error| PortableError(format!("{} konnte nicht gespeichert werden:\n{e}", spec.config_filename));
-    std::fs::create_dir_all(root).map_err(fail)?;
-    let mut config = read_config(spec, root)?;
     let (app, profile) = (folders.app.trim(), folders.profile.trim());
-    config.insert(PROFILE_KEY.into(), if profile.is_empty() { Value::Null } else { Value::String(profile.into()) });
-    if app == spec.install_dirname {
-        config.shift_remove(APP_KEY);
-    } else {
-        config.insert(APP_KEY.into(), Value::String(app.into()));
-    }
-    write_file(&root.join(spec.config_filename), &to_python_json(&Value::Object(config))).map_err(fail)
+    edit_config(spec, root, |config| {
+        config.insert(PROFILE_KEY.into(), if profile.is_empty() { Value::Null } else { Value::String(profile.into()) });
+        if app == spec.install_dirname {
+            config.shift_remove(APP_KEY);
+        } else {
+            config.insert(APP_KEY.into(), Value::String(app.into()));
+        }
+    })
 }
 
 /// Pfadteile ohne `.` und `..`, klein geschrieben, zum Vergleichen.
@@ -198,7 +197,7 @@ pub fn quick_problem(all: &[Entry], i: usize) -> Option<String> {
 fn check(all: &[Entry], i: usize, place: Place) -> Option<String> {
     let me = all.get(i)?;
     if unusable(me.folders.profile.trim()) {
-        return Some("Der Profilordner ist kein gültiger Pfad.".into());
+        return Some(t("Der Profilordner ist kein gültiger Pfad.", "The profile folder is not a valid path.").into());
     }
     if let Some(text) = app_problem(all, i, place) {
         return Some(text);
@@ -207,10 +206,10 @@ fn check(all: &[Entry], i: usize, place: Place) -> Option<String> {
     for (_, other) in all.iter().enumerate().filter(|(j, _)| *j != i) {
         let name = other.spec.app_name;
         if other.cleared().iter().any(|p| overlap(&profile, &place(p))) {
-            return Some(format!("Der Profilordner überschneidet sich mit dem App-Ordner von {name}."));
+            return Some(tf("Der Profilordner überschneidet sich mit dem App-Ordner von {}.", "The profile folder overlaps with the app folder of {}.", &[name]));
         }
         if other.profile().is_some_and(|p| overlap(&profile, &place(&p))) {
-            return Some(format!("Den Profilordner benutzt schon {name}."));
+            return Some(tf("Den Profilordner benutzt schon {}.", "The profile folder is already used by {}.", &[name]));
         }
     }
     None
@@ -221,30 +220,30 @@ fn app_problem(all: &[Entry], i: usize, place: Place) -> Option<String> {
     let me = all.get(i)?;
     let app_text = me.folders.app.trim();
     if app_text.is_empty() {
-        return Some("Der App-Ordner fehlt.".into());
+        return Some(t("Der App-Ordner fehlt.", "The app folder is missing.").into());
     }
     if unusable(app_text) {
-        return Some("Der App-Ordner ist kein gültiger Pfad.".into());
+        return Some(t("Der App-Ordner ist kein gültiger Pfad.", "The app folder is not a valid path.").into());
     }
     let app = place(&me.app());
     if parts(&app).len() < 2 {
-        return Some("Der App-Ordner darf kein ganzes Laufwerk sein.".into());
+        return Some(t("Der App-Ordner darf kein ganzes Laufwerk sein.", "The app folder must not be a whole drive.").into());
     }
     if parts(&place(&me.root)).starts_with(&parts(&app)) {
-        return Some("Der App-Ordner darf nicht der Ordner der Anwendung sein oder ihn enthalten.".into());
+        return Some(t("Der App-Ordner darf nicht der Ordner der Anwendung sein oder ihn enthalten.", "The app folder must not be the folder of the application or contain it.").into());
     }
     if overlap(&app, &place(&me.root.join(me.spec.temp_dirname))) {
-        return Some("Diesen Ordner braucht PBUject beim Herunterladen.".into());
+        return Some(t("Diesen Ordner braucht PBUject beim Herunterladen.", "PBUject needs this folder for downloading.").into());
     }
     let mine = me.cleared().map(|p| place(&p));
     let hits = |path: &Path| mine.iter().any(|p| overlap(p, path));
     for (j, other) in all.iter().enumerate() {
         let name = other.spec.app_name;
         if other.profile().is_some_and(|p| hits(&place(&p))) {
-            return Some(format!("App-Ordner und Profil von {name} überschneiden sich. Beim Aktualisieren ginge das Profil verloren."));
+            return Some(tf("App-Ordner und Profil von {} überschneiden sich. Beim Aktualisieren ginge das Profil verloren.", "The app folder and the profile of {} overlap. The profile would be lost when updating.", &[name]));
         }
         if j != i && other.cleared().iter().any(|p| hits(&place(p))) {
-            return Some(format!("Den App-Ordner benutzt schon {name}."));
+            return Some(tf("Den App-Ordner benutzt schon {}.", "The app folder is already used by {}.", &[name]));
         }
     }
     // Nur `App` gehörte schon immer uns, in einem Ordner namens `Beta` kann etwas Eigenes liegen
@@ -252,7 +251,7 @@ fn app_problem(all: &[Entry], i: usize, place: Place) -> Option<String> {
     let app = me.app();
     let checked = if ours { vec![staging_dir(&app)] } else { vec![app.clone(), backup_dir(&app), staging_dir(&app)] };
     let foreign = checked.iter().find(|d| holds_foreign_files(me.spec, d))?;
-    Some(format!("In '{}' liegen andere Dateien. Beim Aktualisieren gingen sie verloren.", foreign.display()))
+    Some(tf("In '{}' liegen andere Dateien. Beim Aktualisieren gingen sie verloren.", "'{}' contains other files. They would be lost when updating.", &[&foreign.display().to_string()]))
 }
 
 /// Vor jeder Installation, denn die Dateien lassen sich auch von Hand ändern.

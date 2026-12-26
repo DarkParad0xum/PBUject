@@ -4,6 +4,7 @@ use crate::error::{PortableError, Result};
 use crate::net;
 use crate::spec::Release;
 use flate2::read::MultiGzDecoder;
+use frameject::i18n::{t, tf};
 use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::io::{self, Read, Write};
@@ -16,11 +17,17 @@ const DOWNLOAD_CHUNK: usize = 256 * 1024;
 /// Pro Lesevorgang, nicht für den ganzen Download (Virenscan der Firewall puffert).
 const DOWNLOAD_TIMEOUT_MS: u32 = 60_000;
 
-const CHECKSUM_MISMATCH: &str = "Die Pruefsumme des Downloads stimmt nicht mit der Angabe der\n\
-                                 Bezugsquelle ueberein. Die Datei wurde verworfen.";
+fn checksum_mismatch() -> &'static str {
+    t(
+        "Die Prüfsumme des Downloads stimmt nicht mit der Angabe der\nBezugsquelle überein. Die Datei wurde verworfen.",
+        "The checksum of the download does not match the one given by\nthe download source. The file was discarded.",
+    )
+}
 
 /// Kommt auch schon bei der Versionsprüfung, siehe `Source::fetch`.
-pub const NO_CHECKSUM: &str = "Die Bezugsquelle nennt keine Prüfsumme. Ohne sie wird nichts installiert.";
+pub fn no_checksum() -> &'static str {
+    t("Die Bezugsquelle nennt keine Prüfsumme. Ohne sie wird nichts installiert.", "The download source gives no checksum. Nothing is installed without one.")
+}
 
 /// Wie Python: ein Prüfsummenfehler bricht sofort ab, alles andere probiert die nächste URL.
 enum Fail {
@@ -153,7 +160,7 @@ pub fn copy_verified(
     on_progress: Progress,
 ) -> Result<()> {
     copy_inner(reader, gzip, declared, release, true, dest, on_progress).map_err(|f| match f {
-        Fail::Checksum => PortableError(CHECKSUM_MISMATCH.into()),
+        Fail::Checksum => PortableError(checksum_mismatch().into()),
         Fail::Other(msg) => PortableError(msg),
     })
 }
@@ -178,7 +185,7 @@ fn download_once(url: &str, release: &Release, check: bool, dest: &Path, on_prog
 /// Lädt eine Datei und prüft die gemeldete SHA-256-Summe. URLs der Reihe nach.
 pub fn download(release: &Release, dest: &Path, on_progress: Progress) -> Result<()> {
     if release.sha256.is_empty() {
-        return Err(PortableError(NO_CHECKSUM.into()));
+        return Err(PortableError(no_checksum().into()));
     }
     from_urls(release, true, dest, on_progress)
 }
@@ -194,7 +201,11 @@ fn complete(release: &Release, dest: &Path) -> Result<()> {
     let size = std::fs::metadata(dest)?.len();
     if size != release.size {
         let _ = std::fs::remove_file(dest);
-        return Err(PortableError(format!("Der Download ist unvollständig oder wurde inzwischen ersetzt ({size} statt {} Bytes).\nBitte neu prüfen.", release.size)));
+        return Err(PortableError(tf(
+            "Der Download ist unvollständig oder wurde inzwischen ersetzt ({} statt {} Bytes).\nBitte neu prüfen.",
+            "The download is incomplete or has been replaced in the meantime ({} instead of {} bytes).\nPlease check again.",
+            &[&size.to_string(), &release.size.to_string()],
+        )));
     }
     Ok(())
 }
@@ -204,14 +215,11 @@ fn from_urls(release: &Release, check: bool, dest: &Path, on_progress: Progress)
     for url in &release.urls {
         match download_once(url, release, check, dest, on_progress) {
             Ok(()) => return Ok(()),
-            Err(Fail::Checksum) => return Err(PortableError(CHECKSUM_MISMATCH.into())),
+            Err(Fail::Checksum) => return Err(PortableError(checksum_mismatch().into())),
             Err(Fail::Other(msg)) => errors.push(format!("{url}\n  {msg}")),
         }
     }
-    Err(PortableError(format!(
-        "Der Download ist fehlgeschlagen:\n\n{}",
-        errors.join("\n")
-    )))
+    Err(PortableError(tf("Der Download ist fehlgeschlagen:\n\n{}", "The download failed:\n\n{}", &[&errors.join("\n")])))
 }
 
 #[cfg(test)]
@@ -246,6 +254,7 @@ mod tests {
             size: data.len() as u64,
             sha256,
             urls: vec![],
+            lang: None,
         }
     }
 
@@ -310,14 +319,14 @@ mod tests {
 
         let wrong = release(&data, sha_hex(b"anders"));
         let err = run(&data, false, None, &wrong, &dest).0.unwrap_err();
-        assert!(err.0.starts_with("Die Pruefsumme des Downloads stimmt nicht"), "{}", err.0);
+        assert!(err.0.starts_with("Die Prüfsumme des Downloads stimmt nicht"), "{}", err.0);
         assert!(!dest.exists());
 
         // Ohne Prüfsumme bleibt nichts liegen, was installiert werden könnte
         let empty = release(&data, String::new());
         assert!(run(&data, false, None, &empty, &dest).0.is_err());
         assert!(!dest.exists());
-        assert_eq!(download(&empty, &dest, &mut |_, _| {}).unwrap_err().0, NO_CHECKSUM);
+        assert_eq!(download(&empty, &dest, &mut |_, _| {}).unwrap_err().0, no_checksum());
     }
 
     #[test]

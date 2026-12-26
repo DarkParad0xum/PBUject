@@ -4,6 +4,7 @@ use crate::error::{PortableError, Result};
 use crate::folders::{backup_dir, owner};
 use crate::json_out::to_python_json;
 use crate::spec::{AppSpec, Release};
+use frameject::i18n::tf;
 use serde_json::{Map, Value};
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::OpenOptionsExt;
@@ -54,6 +55,9 @@ pub fn write_state(spec: &AppSpec, dir: &Path, release: &Release) -> Result<()> 
     payload.insert("version".into(), Value::String(release.display.clone()));
     payload.insert("app".into(), Value::String(spec.key.to_string()));
     payload.insert("arch".into(), Value::String("x64".into()));
+    if let Some(lang) = &release.lang {
+        payload.insert("lang".into(), Value::String(lang.clone()));
+    }
     payload.insert("installed_at".into(), Value::String(utc_now_iso()));
     let path = dir.join(spec.state_filename);
     std::fs::write(path, to_python_json(&Value::Object(payload))).map_err(crate::install::fs_err)?;
@@ -75,7 +79,7 @@ pub fn lock(spec: &AppSpec, root: &Path) -> Result<std::fs::File> {
     std::fs::create_dir_all(root).map_err(crate::install::fs_err)?;
     let file = std::fs::OpenOptions::new().write(true).create(true).truncate(true).share_mode(0).custom_flags(FILE_FLAG_DELETE_ON_CLOSE).open(lock_file(spec, root));
     file.map_err(|e| match e.raw_os_error() {
-        Some(c) if c == ERROR_SHARING_VIOLATION as i32 => PortableError(format!("{} wird gerade in einem anderen Fenster installiert.", spec.app_name)),
+        Some(c) if c == ERROR_SHARING_VIOLATION as i32 => PortableError(tf("{} wird gerade in einem anderen Fenster installiert.", "{} is being installed in another window.", &[spec.app_name])),
         _ => crate::install::fs_err(e),
     })
 }
@@ -128,6 +132,16 @@ pub fn installed_release(spec: &AppSpec, root: &Path) -> (Option<String>, Option
         _ => build.clone(),
     };
     (Some(build), Some(display))
+}
+
+/// Sprache des installierten Pakets, `None`, wo es keine eigenen Pakete je Sprache gibt. Vor 2.4.2 stand sie nicht in
+/// der Zustandsdatei: dann gilt `before`, siehe `sources::language_before`.
+pub fn installed_language(spec: &AppSpec, root: &Path, before: Option<&str>) -> Option<String> {
+    if crate::language::support(spec) != crate::language::Support::Package {
+        return None;
+    }
+    let state = read_state(spec, root);
+    state.get("lang").and_then(Value::as_str).or(before).map(String::from)
 }
 
 /// Windows sperrt die Programmdatei eines laufenden Prozesses gegen
@@ -214,6 +228,7 @@ mod tests {
             size: 1,
             sha256: String::new(),
             urls: vec![],
+            lang: None,
         };
         write_state(&BRAVE, &root.join("App"), &release).unwrap();
         let bytes = fs::read(root.join("App").join("brave-portable.json")).unwrap();
@@ -246,6 +261,24 @@ mod tests {
         }
         fs::write(root.join("App").join("brave-portable.json"), [0xff, 0xfe, 0x00]).unwrap();
         assert_eq!(installed_release(s, &root), (None, None));
+    }
+
+    #[test]
+    fn language_of_the_package() {
+        use crate::apps::FIREFOX;
+        let root = testdir("state_language");
+        let dir = root.join("App");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(FIREFOX.state_filename), r#"{"build":"162.0.2"}"#).unwrap();
+        assert_eq!(installed_language(&FIREFOX, &root, Some("de")).as_deref(), Some("de"), "bis 2.4.1");
+        assert_eq!(installed_language(&FIREFOX, &root, None), None, "eigene Adresse ohne Sprache");
+        assert_eq!(installed_language(&FIREFOX, &root, Some("fr")).as_deref(), Some("fr"));
+        let r = |lang: Option<&str>| Release { build: "1".into(), display: "1".into(), filename: String::new(), size: 0, sha256: String::new(), urls: vec![], lang: lang.map(String::from) };
+        write_state(&FIREFOX, &dir, &r(Some("pl"))).unwrap();
+        assert_eq!(installed_language(&FIREFOX, &root, Some("fr")).as_deref(), Some("pl"));
+        write_state(&BRAVE, &dir, &r(None)).unwrap();
+        assert!(!read_state(&BRAVE, &root).contains_key("lang"));
+        assert_eq!(installed_language(&BRAVE, &root, None), None);
     }
 
     #[test]

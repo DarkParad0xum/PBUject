@@ -11,9 +11,10 @@
 //! SHA256SUMS je Veröffentlichung. Beide Installer enthalten die Programmdateien
 //! direkt im Ordner 'core', ein inneres Archiv gibt es nicht.
 
+use frameject::i18n::tf;
 use super::normalize_sha256;
 use crate::error::{PortableError, Result};
-use crate::net::{get, head, read_all, Request, USER_AGENT};
+use crate::net::{get, head, http_status, read_all, Request, USER_AGENT};
 use crate::spec::Release;
 
 const TIMEOUT_MS: u32 = 30_000;
@@ -52,6 +53,12 @@ pub fn parse_release_url(final_url: &str) -> Option<(String, String)> {
     Some((version.to_string(), path))
 }
 
+/// Sprache aus dem Pfad, `win64/pt-BR/...` nennt `pt-BR`.
+fn path_language(path: &str) -> Option<String> {
+    let code = path.split('/').nth(1)?;
+    (path.split('/').count() > 2 && crate::language::valid(code)).then(|| code.into())
+}
+
 /// Sucht in SHA256SUMS die Zeile, die auf `path_suffix` endet (ganze Pfadteile),
 /// und gibt deren Hash-Spalte zurück.
 pub fn find_sum(sums: &str, path_suffix: &str) -> Option<String> {
@@ -76,7 +83,7 @@ pub fn find_sum(sums: &str, path_suffix: &str) -> Option<String> {
 /// Hash nichts installiert. Abruffehler, fehlende Zeile und ungültiger Hash sind
 /// deshalb alle ein Fehler.
 fn required_sha256(version: &str, path: &str, fetched: Result<String>) -> Result<String> {
-    let missing = || PortableError(format!("Zur Version {version} wurde keine Prüfsumme gefunden."));
+    let missing = || PortableError(tf("Zur Version {} wurde keine Prüfsumme gefunden.", "No checksum was found for version {}.", &[version]));
     let sums = fetched.map_err(|e| PortableError(format!("{}\n{}", missing().0, e.0)))?;
     let raw = find_sum(&sums, path).ok_or_else(missing)?;
     let sha = normalize_sha256(&raw)?;
@@ -93,24 +100,32 @@ fn fetch_sums(url: &str, version: &str) -> Result<String> {
     Ok(String::from_utf8_lossy(&data).into_owned())
 }
 
-/// Folgt Mozillas Umleitung und liest Version, Größe und Prüfsumme.
-pub fn fetch_release(url: &str, sums: &str) -> Result<Release> {
+/// Für eine Sprache, die es nicht gibt, fehlt die Weiterleitung. `asked`: die Sprache stand in der Anfrage.
+fn no_answer(e: PortableError, asked: bool, lang: &str) -> PortableError {
+    if asked && http_status(&e) == Some(404) {
+        return super::no_language(lang);
+    }
+    PortableError(tf("Mozillas Downloadserver ist nicht erreichbar:\n{}", "Mozilla's download server cannot be reached:\n{}", &[&e.0]))
+}
+
+/// Folgt Mozillas Umleitung und liest Version, Größe und Prüfsumme. `lang` kommt an die Stelle des
+/// Platzhalters, eine selbst eingetragene Sprache bleibt.
+pub fn fetch_release(url: &str, sums: &str, lang: &str) -> Result<Release> {
     let req = Request { user_agent: USER_AGENT, headers: &[], timeout_ms: TIMEOUT_MS };
+    let filled = url.replace(super::LANG_SLOT, lang);
     // HEAD genügt für Weiterleitungsziel und Größe, der Installer wird nicht geladen.
-    let (final_url, size) = match head(url, &req) {
+    let (final_url, size) = match head(&filled, &req) {
         Ok(resp) => (resp.final_url.clone(), resp.content_length.unwrap_or(0)),
-        Err(e) => {
-            return Err(PortableError(format!("Mozillas Downloadserver ist nicht erreichbar:\n{e}")));
-        }
+        Err(e) => return Err(no_answer(e, filled != url, lang)),
     };
 
     let (version, path) = parse_release_url(&final_url).ok_or_else(|| {
-        PortableError(format!("Die Versionsnummer liess sich nicht aus der Downloadadresse lesen:\n{final_url}"))
+        PortableError(tf("Die Versionsnummer ließ sich nicht aus der Downloadadresse lesen:\n{}", "The version number could not be read from the download address:\n{}", &[&final_url]))
     })?;
     let sha256 = required_sha256(&version, &path, fetch_sums(sums, &version))?;
     let filename = path.rsplit('/').next().unwrap_or_default().to_string();
 
-    Ok(Release { build: version.clone(), display: version, filename, size, sha256, urls: vec![final_url] })
+    Ok(Release { build: version.clone(), display: version, filename, size, sha256, urls: vec![final_url], lang: path_language(&path) })
 }
 
 #[cfg(test)]
@@ -131,6 +146,22 @@ mod tests {
             "140.13.0esr"
         );
         assert!(parse_release_url("https://x/other").is_none());
+    }
+
+    #[test]
+    fn missing_language_is_named() {
+        let answer = |e: &str, asked| no_answer(PortableError(e.into()), asked, "hi-IN").0;
+        assert!(answer("HTTP 404 Not Found", true).contains("(hi-IN)"));
+        assert!(answer("HTTP 404 Not Found", false).starts_with("Mozillas Downloadserver"));
+        assert!(answer("Zeitlimit nach 40400 ms", true).starts_with("Mozillas Downloadserver"));
+    }
+
+    #[test]
+    fn language_comes_from_the_path() {
+        let (version, path) = parse_release_url("https://x/pub/firefox/releases/162.0.2/win64/pt-BR/Firefox%20Setup%20162.0.2.exe").unwrap();
+        assert_eq!((version.as_str(), path_language(&path).as_deref()), ("162.0.2", Some("pt-BR")));
+        assert_eq!(path_language("win64/Firefox Setup.exe"), None);
+        assert_eq!(path_language("win64/../x.exe"), None);
     }
 
     #[test]
