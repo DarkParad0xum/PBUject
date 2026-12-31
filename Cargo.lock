@@ -1096,7 +1096,7 @@ dependencies = [
 
 [[package]]
 name = "frameject"
-version = "0.9.4"
+version = "0.9.9"
 dependencies = [
  "constify",
  "egui",
@@ -1996,6 +1996,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "office"
+version = "2.5.1"
+dependencies = [
+ "egui",
+ "frameject",
+ "image",
+ "roxmltree",
+ "serde_json",
+ "sha2",
+ "windows",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2048,24 +2062,6 @@ dependencies = [
  "redox_syscall 0.5.18",
  "smallvec",
  "windows-link 0.2.1",
-]
-
-[[package]]
-name = "pbuject"
-version = "2.4.2"
-dependencies = [
- "base64",
- "egui",
- "embed-resource",
- "flate2",
- "frameject",
- "image",
- "rfd",
- "roxmltree",
- "serde_json",
- "sha2",
- "windows-sys 0.59.0",
- "zip",
 ]
 
 [[package]]
@@ -2219,6 +2215,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "50596ddc09eb5ad5f75cacd40209568e66df71baf86e1499a0e99c4cff12a5a6"
 dependencies = [
  "arrayvec",
+]
+
+[[package]]
+name = "portaject"
+version = "2.5.1"
+dependencies = [
+ "base64",
+ "egui",
+ "embed-resource",
+ "flate2",
+ "frameject",
+ "image",
+ "office",
+ "rfd",
+ "roxmltree",
+ "serde_json",
+ "sha2",
+ "windows-sys 0.59.0",
+ "zip",
 ]
 
 [[package]]

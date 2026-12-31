@@ -1,10 +1,10 @@
 //! Mit englischer Oberfläche: Meldungen aus allen Teilen, wie sie wirklich entstehen. Ein eigener Prozess und nur ein
 //! Test, weil die Sprache für den ganzen Prozess gilt.
 
-use pbuject::apps::{BRAVE, CHROMIUM, EDGE, FIREFOX, IRON};
-use pbuject::sources::Changes;
-use pbuject::spec::Release;
-use pbuject::{config, extract, folders, install, language, net, signature, state};
+use portaject::apps::{BRAVE, CHROMIUM, EDGE, FIREFOX, IRON};
+use portaject::sources::Changes;
+use portaject::spec::Release;
+use portaject::{config, extract, folders, install, language, net, signature, state};
 use std::path::PathBuf;
 
 #[test]
@@ -13,7 +13,7 @@ fn messages_are_english() {
     let _ = std::fs::remove_dir_all(&base);
     let root = base.join("Brave");
     std::fs::create_dir_all(root.join("App")).unwrap();
-    std::fs::write(base.join("PBUject.json"), r#"{"ansicht": {"sprache": "en-US"}}"#).unwrap();
+    std::fs::write(base.join("Portaject.json"), r#"{"ansicht": {"sprache": "en-US"}}"#).unwrap();
     language::apply(&language::settings_file(&root, true));
 
     let mut seen: Vec<String> = Vec::new();

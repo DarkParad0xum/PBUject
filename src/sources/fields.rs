@@ -13,7 +13,7 @@ use std::path::Path;
 /// Steht in Mozillas Adressen für den Code der Sprache
 pub const LANG_SLOT: &str = "{lang}";
 
-/// Abschnitt in `PBUject.json`
+/// Abschnitt in `Portaject.json`
 const SECTION: &str = "quellen";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -309,7 +309,7 @@ mod tests {
 
     #[test]
     fn nur_abweichungen_in_der_datei() {
-        let path = testdir("overrides_save").join("PBUject.json");
+        let path = testdir("overrides_save").join("Portaject.json");
         std::fs::write(&path, r#"{"ansicht":{"theme":"nord"},"quellen":{"zukunft":{"a":"b"},"brave-beta":{"fremd":1,"kanal":"alt"}}}"#).unwrap();
         let mut o = Overrides::load(&path);
         assert_eq!(o.of("brave-beta"), one("kanal", "alt"));
@@ -341,7 +341,7 @@ mod tests {
 
     #[test]
     fn kaputte_datei_heisst_standard() {
-        let path = testdir("overrides_bad").join("PBUject.json");
+        let path = testdir("overrides_bad").join("Portaject.json");
         assert_eq!(Overrides::load(&path), Overrides::default(), "ohne Datei");
         for bad in [r#"{"quellen":5}"#, r#"{"quellen":{"brave-beta":[]}}"#, r#"{"quellen":{"brave-beta":{"adresse":7}}}"#, r#"{"quellen":{"brave-beta":{"adresse":"http://x"}}}"#, "kaputt"] {
             std::fs::write(&path, bad).unwrap();

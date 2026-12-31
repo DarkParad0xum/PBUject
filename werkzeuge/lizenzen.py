@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CARGO = Path(os.environ["USERPROFILE"]) / ".cargo/bin/cargo.exe"
 TARGET = "x86_64-pc-windows-msvc"
-OWN = {"pbuject", "frameject"}
+OWN = {"portaject", "office", "frameject"}
 
 
 def built_in(meta):

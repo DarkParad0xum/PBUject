@@ -12,8 +12,28 @@ const CHROME_ID: &str = "{8A69D345-D564-463C-AFF1-A69D9E530F96}";
 const FIREFOX_SUMS: &str = "https://ftp.mozilla.org/pub/firefox/releases/{version}/SHA256SUMS";
 const THUNDERBIRD_SUMS: &str = "https://ftp.mozilla.org/pub/thunderbird/releases/{version}/SHA256SUMS";
 
+/// Gruppe in der Übersicht. Die Titel sind in beiden Sprachen gleich.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Category {
+    Browser,
+    Mail,
+    /// Bisher nur LibreOffice, siehe `ui/guest.rs`
+    Office,
+}
+
+impl Category {
+    pub fn title(self) -> &'static str {
+        match self {
+            Category::Browser => "Browser Apps",
+            Category::Mail => "Mail Apps",
+            Category::Office => "Office Apps",
+        }
+    }
+}
+
 const BASE: AppSpec = AppSpec {
     key: "",
+    category: Category::Browser,
     folder_name: "",
     channel: None,
     app_title: "",
@@ -42,7 +62,7 @@ macro_rules! channel {
         AppSpec {
             key: $key,
             channel: Some($channel),
-            app_title: "PBUject",
+            app_title: "Portaject",
             heading: concat!($heading, "  ·  ", $channel, "  ·  x64"),
             app_name: concat!($folder, " ", $channel),
             short_name: $channel,
@@ -256,6 +276,7 @@ pub static LIBREWOLF: AppSpec = AppSpec {
 
 const THUNDERBIRD_BASE: AppSpec = AppSpec {
     key: "thunderbird",
+    category: Category::Mail,
     folder_name: "Thunderbird",
     app_title: "Thunderbird Portable Updater",
     heading: "Mozilla Thunderbird  ·  Release  ·  x64",
@@ -284,7 +305,7 @@ pub struct Family {
     pub channels: &'static [&'static AppSpec],
 }
 
-/// Alles in der Reihenfolge der Übersicht.
+/// Alles in der Reihenfolge der Übersicht, je Gruppe beisammen.
 pub static FAMILIES: [Family; 10] = [
     Family { main: &BRAVE, channels: &[&BRAVE_BETA, &BRAVE_NIGHTLY] },
     Family { main: &CHROME, channels: &[&CHROME_BETA, &CHROME_DEV, &CHROME_CANARY] },
@@ -319,6 +340,9 @@ mod tests {
         let mains: Vec<&str> = FAMILIES.iter().map(|f| f.main.key).collect();
         assert_eq!(mains, ["brave", "chrome", "chromium-stable", "chromium", "iron", "edge", "opera", "firefox", "librewolf", "thunderbird"]);
         assert_eq!(all().count(), 10 + 17);
+        let mut groups: Vec<&str> = all().map(|s| s.category.title()).collect();
+        groups.dedup();
+        assert_eq!(groups, ["Browser Apps", "Mail Apps"], "jede Überschrift einmal, Kanäle bei ihrer Hauptzeile");
         assert!(FAMILIES.iter().all(|f| f.main.channel.is_none() && f.channels.iter().all(|c| c.channel.is_some() && c.folder_name == f.main.folder_name)));
     }
 

@@ -29,6 +29,7 @@ pub mod theme;
 #[cfg(windows)]
 pub mod titlebar;
 pub mod toolbar;
+pub mod tools;
 pub mod ui;
 pub mod view;
 #[cfg(windows)]

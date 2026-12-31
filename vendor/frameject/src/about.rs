@@ -119,7 +119,7 @@ impl About {
         let card = at(0.0, 21.0, BODY.x, 282.0);
         ui.painter().rect(card, 0.0, pal.tree_bg, edge, StrokeKind::Inside);
         let mut x = 2.0;
-        for (tab, label) in [(Tab::About, t("Über", "About")), (Tab::Details, "Details"), (Tab::Licenses, t("Lizenzen", "Licenses"))] {
+        for (tab, label) in [(Tab::About, t("Über", "About")), (Tab::Details, t("Details", "Details")), (Tab::Licenses, t("Lizenzen", "Licenses"))] {
             let selected = self.tab == tab;
             let w = ui.painter().layout_no_wrap(label.into(), font.clone(), pal.text).size().x + 18.0;
             let r = if selected { at(x, 0.0, w, 22.0) } else { at(x, 2.0, w, 20.0) };

@@ -3,8 +3,8 @@
 //! und das normale Chromium, was schon da ist, wird dann übersprungen.
 //! `PU_LIVE_LANG=fr` wählt die Sprache für Firefox und Thunderbird.
 
-use pbuject::sources::Changes;
-use pbuject::state::installed_release;
+use portaject::sources::Changes;
+use portaject::state::installed_release;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -19,8 +19,8 @@ fn install_channels() {
     let lang = std::env::var("PU_LIVE_LANG").unwrap_or("de".into());
     std::fs::create_dir_all(base.join("Bin")).unwrap();
     std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), r"\res\bin\7zr.exe"), base.join("Bin").join("7zr.exe")).unwrap();
-    let wanted = |s: &&pbuject::AppSpec| if keys.is_empty() { s.channel.is_some() || s.key == "chromium-stable" } else { keys.split(',').any(|k| k == s.key) };
-    let queue = Mutex::new(pbuject::apps::all().filter(wanted).collect::<Vec<_>>());
+    let wanted = |s: &&portaject::AppSpec| if keys.is_empty() { s.channel.is_some() || s.key == "chromium-stable" } else { keys.split(',').any(|k| k == s.key) };
+    let queue = Mutex::new(portaject::apps::all().filter(wanted).collect::<Vec<_>>());
     let failed = Mutex::new(Vec::new());
     std::thread::scope(|scope| {
         for _ in 0..JOBS {
@@ -33,7 +33,7 @@ fn install_channels() {
                     continue;
                 }
                 let start = std::time::Instant::now();
-                let done = spec.source.fetch(&Changes::new(), &lang).and_then(|r| pbuject::install::install_release(spec, &root, &r, &mut |_| {}, &mut |_, _| {}).map(|_| r));
+                let done = spec.source.fetch(&Changes::new(), &lang).and_then(|r| portaject::install::install_release(spec, &root, &r, &mut |_| {}, &mut |_, _| {}).map(|_| r));
                 match done {
                     Ok(r) => println!("{}: {} nach {} s", spec.key, r.display, start.elapsed().as_secs()),
                     Err(e) => {

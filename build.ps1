@@ -22,17 +22,17 @@ try {
     if ($code -ne 0) { throw "cargo build ist mit Code $code fehlgeschlagen" }
 } finally { Pop-Location }
 
-# 2. release\Browser und diese Version leeren, ältere Versionen bleiben. Ordner sind schreibgeschützt, desktop.ini ist versteckt und System:
+# 2. release\Portaject und diese Version leeren, ältere Versionen bleiben. Ordner sind schreibgeschützt, desktop.ini ist versteckt und System:
 #    erst die Attribute zurücksetzen, sonst scheitert das Löschen.
 $dist = Join-Path $root 'release'
-$browser = Join-Path $dist 'Browser'
-foreach ($old in $browser, (Join-Path $dist $version)) {
+$paket = Join-Path $dist 'Portaject'
+foreach ($old in $paket, (Join-Path $dist $version)) {
     if (Test-Path $old) {
         Get-ChildItem $old -Recurse -Force | ForEach-Object { $_.Attributes = 'Normal' }
         Remove-Item $old -Recurse -Force
     }
 }
-New-Item -ItemType Directory -Path $browser | Out-Null
+New-Item -ItemType Directory -Path $paket | Out-Null
 
 $privat = Get-ChildItem (Join-Path $root 'target\release') -Filter *.exe | Where-Object { [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($_.FullName)).Contains($env:USERPROFILE) }
 if ($privat) { throw "In diesen exe steht der Benutzerordner: $($privat.Name -join ', ')" }
@@ -51,7 +51,7 @@ $apps = @(
     @{ Bin = 'launcher_thunderbird'; Dir = 'Thunderbird'; Exe = 'Thunderbird Portable.exe'; Icon = 'thunderbird.exe' }
 )
 $extra = @(
-    @{ Bin = 'updater';             Dir = '';            Exe = 'PBUject.exe' },
+    @{ Bin = 'updater';             Dir = '';            Exe = 'Portaject.exe' },
     @{ Bin = 'updater_brave';       Dir = 'Brave';       Exe = 'Portable Brave Updater.exe' },
     @{ Bin = 'updater_chrome';      Dir = 'Chrome';      Exe = 'Portable Chrome Updater.exe' },
     @{ Bin = 'updater_chromium';    Dir = 'Chromium';    Exe = 'Portable Chromium Updater.exe' },
@@ -61,7 +61,9 @@ $extra = @(
     @{ Bin = 'updater_opera';       Dir = 'Opera';       Exe = 'Portable Opera Updater.exe' },
     @{ Bin = 'updater_firefox';     Dir = 'Firefox';     Exe = 'Portable Firefox Updater.exe' },
     @{ Bin = 'updater_librewolf';   Dir = 'LibreWolf';   Exe = 'Portable LibreWolf Updater.exe' },
-    @{ Bin = 'updater_thunderbird'; Dir = 'Thunderbird'; Exe = 'Portable Thunderbird Updater.exe' }
+    @{ Bin = 'updater_thunderbird'; Dir = 'Thunderbird'; Exe = 'Portable Thunderbird Updater.exe' },
+    # Hat keinen Starter: swriter.exe und die anderen finden ihr Profil selbst
+    @{ Bin = 'updater_libreoffice'; Dir = 'LibreOffice'; Exe = 'Portable LibreOffice Updater.exe'; Icon = 'program\soffice.exe' }
 )
 
 # Kommen erst mit der Installation in den Ordner der Anwendung, siehe AppSpec.starters
@@ -92,46 +94,50 @@ function Write-Text($path, $text) { [IO.File]::WriteAllText($path, $text, $utf8)
 $release = Join-Path $root 'target\release'
 $exeOrder = @()
 
-New-Item -ItemType Directory -Path (Join-Path $browser 'Bin') | Out-Null
-Copy-Item (Join-Path $root 'res\bin\7zr.exe')      (Join-Path $browser 'Bin\7zr.exe')
-Copy-Item (Join-Path $root 'res\bin\browser.ico')  (Join-Path $browser 'Bin\browser.ico')
-Write-Text (Join-Path $browser 'desktop.ini') "[.ShellClassInfo]`r`nIconResource=Bin\browser.ico,0`r`n"
+New-Item -ItemType Directory -Path (Join-Path $paket 'Bin') | Out-Null
+Copy-Item (Join-Path $root 'res\bin\7zr.exe')      (Join-Path $paket 'Bin\7zr.exe')
+Copy-Item (Join-Path $root 'res\bin\portaject.ico') (Join-Path $paket 'Bin\portaject.ico')
+Write-Text (Join-Path $paket 'desktop.ini') "[.ShellClassInfo]`r`nIconResource=Bin\portaject.ico,0`r`n"
 
 foreach ($a in $apps) {
-    $d = Join-Path $browser $a.Dir
+    $d = Join-Path $paket $a.Dir
     New-Item -ItemType Directory -Path $d | Out-Null
     Copy-Item (Join-Path $release "$($a.Bin).exe") (Join-Path $d $a.Exe)
     # Keine launcher.json: sie entsteht beim ersten Start, beim Entpacken über den Bestand setzte sie eigene Ordner zurück
     Write-Text (Join-Path $d 'desktop.ini') "[.ShellClassInfo]`r`nIconResource=App\$($a.Icon),0`r`n"
 }
 foreach ($e in $extra) {
-    $d = if ($e.Dir) { Join-Path $browser $e.Dir } else { $browser }
+    $d = if ($e.Dir) { Join-Path $paket $e.Dir } else { $paket }
+    if ($e.Icon) {
+        New-Item -ItemType Directory -Path $d | Out-Null
+        Write-Text (Join-Path $d 'desktop.ini') "[.ShellClassInfo]`r`nIconResource=App\$($e.Icon),0`r`n"
+    }
     Copy-Item (Join-Path $release "$($e.Bin).exe") (Join-Path $d $e.Exe)
 }
-New-Item -ItemType Directory -Path (Join-Path $browser 'Bin\Starter') | Out-Null
-foreach ($s in $starter) { Copy-Item (Join-Path $release "$($s.Bin).exe") (Join-Path $browser "Bin\Starter\$($s.Exe)") }
+New-Item -ItemType Directory -Path (Join-Path $paket 'Bin\Starter') | Out-Null
+foreach ($s in $starter) { Copy-Item (Join-Path $release "$($s.Bin).exe") (Join-Path $paket "Bin\Starter\$($s.Exe)") }
 
 # 4. Attribute: desktop.ini versteckt + System, alle Ordner schreibgeschützt (damit der Explorer das Symbol zeigt)
-Get-ChildItem $browser -Recurse -Force -Filter 'desktop.ini' | ForEach-Object {
+Get-ChildItem $paket -Recurse -Force -Filter 'desktop.ini' | ForEach-Object {
     $_.Attributes = [IO.FileAttributes]::Hidden -bor [IO.FileAttributes]::System
 }
-Get-ChildItem $browser -Recurse -Force -Directory | ForEach-Object {
+Get-ChildItem $paket -Recurse -Force -Directory | ForEach-Object {
     $_.Attributes = $_.Attributes -bor [IO.FileAttributes]::ReadOnly
 }
-(Get-Item $browser -Force).Attributes = (Get-Item $browser -Force).Attributes -bor [IO.FileAttributes]::ReadOnly
+(Get-Item $paket -Force).Attributes = (Get-Item $paket -Force).Attributes -bor [IO.FileAttributes]::ReadOnly
 
 # 5. Zip und Prüfsummen. ZipFile statt Compress-Archive: Einträge mit Schrägstrich, versteckte Dateien sicher dabei.
 $outDir = Join-Path $dist $version
-$zip = Join-Path $outDir "pbuject-$version-windows-x64-portable.zip"
+$zip = Join-Path $outDir "portaject-$version-windows-x64-portable.zip"
 New-Item -ItemType Directory -Path $outDir | Out-Null
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-[IO.Compression.ZipFile]::CreateFromDirectory($browser, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
+[IO.Compression.ZipFile]::CreateFromDirectory($paket, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
 
 # Alle ausgelieferten exe, ordinal sortiert wie bisher in SHA256SUMS.txt
 $names = [string[]](@($apps | ForEach-Object { $_.Exe }) + @($extra | ForEach-Object { $_.Exe }) + @($starter | ForEach-Object { $_.Exe }))
 [Array]::Sort($names, [StringComparer]::Ordinal)
 $lines = foreach ($n in $names) {
-    $f = Get-ChildItem $browser -Recurse -File -Force -Filter $n | Select-Object -First 1
+    $f = Get-ChildItem $paket -Recurse -File -Force -Filter $n | Select-Object -First 1
     "$((Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()) *$n"
 }
 Write-Text (Join-Path $outDir 'SHA256SUMS.txt') (($lines -join "`n") + "`n")
@@ -139,7 +145,7 @@ Write-Text (Join-Path $outDir 'SHA256SUMS.txt') (($lines -join "`n") + "`n")
 # 6. Größentabelle
 $total = 0
 $table = foreach ($n in $names) {
-    $f = Get-ChildItem $browser -Recurse -File -Force -Filter $n | Select-Object -First 1
+    $f = Get-ChildItem $paket -Recurse -File -Force -Filter $n | Select-Object -First 1
     $total += $f.Length
     [pscustomobject]@{ Datei = $n; 'Größe (KB)' = [math]::Round($f.Length / 1KB, 1) }
 }

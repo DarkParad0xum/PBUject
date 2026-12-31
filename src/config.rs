@@ -161,7 +161,7 @@ mod tests {
         assert_eq!(command(&BRAVE, r#"{"language": "fr", "extra_args": ["--lang=pl"]}"#, &[]), ["--lang=pl"]);
         assert_eq!(command(&BRAVE, r#"{"language": "fr"}"#, &["--lang=it"]), ["--lang=it"]);
         assert_eq!(command(&BRAVE, r#"{"language": "../x"}"#, &[]), none);
-        std::fs::write(base.join("PBUject.json"), r#"{"ansicht": {"sprache": "en-US"}}"#).unwrap();
+        std::fs::write(base.join("Portaject.json"), r#"{"ansicht": {"sprache": "en-US"}}"#).unwrap();
         assert_eq!(command(&BRAVE, "{}", &[]), ["--lang=en-US"]);
         // Mozilla und LibreWolf bekommen die Sprache nie als Parameter
         for spec in [&crate::apps::FIREFOX, &crate::apps::LIBREWOLF] {

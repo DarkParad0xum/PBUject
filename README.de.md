@@ -1,14 +1,15 @@
-# PBUject
+# Portaject
 
 [English](README.md)
 
-PBUject holt Browser und Thunderbird als portable Fassungen, startet sie und hält sie aktuell, auf Wunsch auch Beta, Nightly
-und weitere Kanäle. Alles liegt in einem Ordner: nichts wird in Windows installiert, Adminrechte braucht es nicht, und
+Portaject holt Browser, Thunderbird und LibreOffice als portable Fassungen, startet sie und hält sie aktuell, auf Wunsch auch
+Beta, Nightly und weitere Kanäle. Alles liegt in einem Ordner: nichts wird in Windows installiert, Adminrechte braucht es nicht, und
 der Ordner lässt sich verschieben oder auf einem USB-Laufwerk mitnehmen.
 
 ![Übersicht mit aufgeklappten Kanälen](docs/screenshots/uebersicht.png)
 
 - **Getrennt:** Jede Anwendung und jeder Kanal hat eigene Programmdateien und ein eigenes Profil, alle laufen nebeneinander.
+- **LibreOffice nach Wunsch:** Bestandteile, Sprachen und Wörterbücher einzeln wählbar, siehe [LibreOffice](#libreoffice).
 - **Direkt von der Quelle:** Geladen wird bei den Herstellern, bei den beiden Chromium-Fassungen aus den GitHub-Projekten, die sie bauen.
 - **Geprüft:** Ohne passende SHA-256-Prüfsumme wird nichts installiert. Einzige Ausnahme ist Iron, siehe unten.
 - **In deiner Sprache:** Oberfläche auf Deutsch und Englisch, die Browser in jeder Sprache, die der Hersteller anbietet.
@@ -18,16 +19,22 @@ der Ordner lässt sich verschieben oder auf einem USB-Laufwerk mitnehmen.
 
 Voraussetzung ist Windows 10 oder 11 mit 64 Bit.
 
-1. `pbuject-<Version>-windows-x64-portable.zip` von der Seite **Releases** laden und entpacken, etwa nach `D:\`. Es
-   enthält den Ordner `Browser`. Nicht nach `C:\Programme`, dort fehlen die Schreibrechte.
-2. `PBUject.exe` starten und bei den gewünschten Browsern auf `Installieren` klicken.
+1. `portaject-<Version>-windows-x64-portable.zip` von der Seite **Releases** laden und entpacken, etwa nach `D:\`. Es
+   enthält den Ordner `Portaject`. Nicht nach `C:\Programme`, dort fehlen die Schreibrechte.
+2. `Portaject.exe` starten und bei den gewünschten Anwendungen auf `Installieren` klicken.
 3. Zum Starten dient `Start` in der Übersicht oder das `... Portable.exe` im Ordner der Anwendung. Das reicht alle
-   Argumente und Adressen weiter und eignet sich als Ziel für Verknüpfungen.
+   Argumente und Adressen weiter und eignet sich als Ziel für Verknüpfungen. LibreOffice braucht keines, seine Verknüpfungen legt das
+   Fenster unter "In Windows einbinden" an.
 
 Die exe sind nicht signiert, Windows warnt deshalb womöglich beim ersten Start. Die Prüfsummen stehen bei jedem Release.
 
-**Aktualisieren von PBUject selbst:** das neue Paket an derselben Stelle entpacken, sodass es den Ordner `Browser`
-überschreibt. Profile, Installationen und Einstellungen bleiben unberührt.
+**Aktualisieren von Portaject selbst:** alles aus dem Ordner `Portaject` des neuen Pakets in den vorhandenen Programmordner
+kopieren und ersetzen lassen, egal wie der bei dir heißt. Profile, Installationen und Einstellungen bleiben unberührt.
+
+**Umstieg von PBUject** (bis 2.4.2 hieß das Programm so): genauso, dein Ordner darf weiter `Browser` heißen. Danach `Portaject.exe`
+starten, sie übernimmt die Einstellungen. Die alte `PBUject.exe` kannst du löschen, eine Verknüpfung darauf legst du neu an.
+
+**Umstieg von Liboject:** siehe [LibreOffice](#libreoffice).
 
 ## Bedienung
 
@@ -38,12 +45,13 @@ Das Fenster zeigt pro Zeile die installierte und die verfügbare Version:
 | grüner Punkt | aktuell |
 | roter Ring mit Punkt | Update verfügbar |
 | orangefarbener Ring | noch nicht installiert |
+| orangefarbener Ring mit Punkt | Auswahl geändert, nur bei LibreOffice |
 | rotes Kreuz | Prüfung fehlgeschlagen |
 
 `Installieren` und `Aktualisieren` arbeiten eine Zeile ab, `Alle aktualisieren` der Reihe nach alles, was installiert und
 veraltet ist.
 
-Der Pfeil vor einer Zeile klappt die weiteren Kanäle auf. Installierte Kanäle bleiben auch zugeklappt sichtbar.
+Die Anwendungen stehen nach Gruppen: `Browser Apps`, `Mail Apps` und `Office Apps`. Der Pfeil vor einer Zeile klappt die weiteren Kanäle auf. Installierte Kanäle bleiben auch zugeklappt sichtbar.
 
 | Anwendung | Kanäle |
 | --- | --- |
@@ -53,19 +61,19 @@ Der Pfeil vor einer Zeile klappt die weiteren Kanäle auf. Installierte Kanäle 
 | Firefox | Beta, Developer Edition, Nightly, ESR |
 | Thunderbird | Beta, Daily, ESR |
 
-Hinter den drei Strichen neben dem Symbol stehen Themes (helle und dunkle), Schriftart, Schriftgröße, die Sprache von PBUject selbst und:
+Hinter den drei Strichen neben dem Symbol stehen Themes (helle und dunkle), Schriftart, Schriftgröße, die Sprache von Portaject selbst und:
 
 - **Browsersprache:** je Anwendung und Kanal, siehe unten.
-- **Downloadquellen:** die Adressen und Kennungen, mit denen PBUject nach neuen Versionen fragt. Ändert ein Hersteller
+- **Downloadquellen:** die Adressen und Kennungen, mit denen Portaject nach neuen Versionen fragt. Ändert ein Hersteller
   etwas, lässt sich das hier nachziehen. "Prüfen" zeigt, was die Angaben liefern, "Standard" stellt sie zurück.
 - **Ordner:** App-Ordner und Profilordner je Anwendung und Kanal. Verschoben wird dabei nichts. Der App-Ordner wird bei
-  jeder Aktualisierung komplett ersetzt, deshalb nimmt PBUject nur einen leeren oder einen, der diese Anwendung schon enthält.
+  jeder Aktualisierung komplett ersetzt, deshalb nimmt Portaject nur einen leeren oder einen, der diese Anwendung schon enthält.
 
 ![Fenster Downloadquellen](docs/screenshots/downloadquellen.png)
 
 ### Sprache
 
-PBUject selbst gibt es auf Deutsch und Englisch. Ohne Auswahl richtet es sich nach Windows. Wer im Menü eine Sprache wählt,
+Portaject selbst gibt es auf Deutsch und Englisch. Ohne Auswahl richtet es sich nach Windows. Wer im Menü eine Sprache wählt,
 bekommt sie auch in den Browsern, solange dort "Automatisch" steht. Unter "Browsersprache" lässt sich für jede Anwendung und
 jeden Kanal eine eigene festlegen:
 
@@ -81,12 +89,64 @@ Kanäle zeigt. So lässt sich ein einzelner Ordner auch ohne den Rest weitergebe
 
 ![Einzel-Updater für Edge mit verfügbarem Update](docs/screenshots/einzel-updater.png)
 
+## LibreOffice
+
+`Start` öffnet das Startcenter, der Pfeil klappt Writer, Calc und die anderen auf. `Aktualisieren` und `Alle aktualisieren`
+arbeiten in der Übersicht, mit deiner Auswahl. `Installieren` und `Einrichten` öffnen ein eigenes Fenster, dort steht alles
+Weitere. Es liegt als `Portable LibreOffice Updater.exe` im Ordner `LibreOffice` und läuft auch ohne den Rest von Portaject.
+
+![Zeile LibreOffice mit ihren Programmen](docs/screenshots/office.png)
+
+Nötig sind für die vollständige Auswahl etwa 2,7 GB freier Platz, der Download hat rund 380 MB. Jede neue Fassung startet einmal
+zur Probe, bevor sie die alte ersetzt. Das Profil bleibt dabei unberührt.
+
+### Umfang
+
+| Vorgabe | Auf der Platte | Was fehlt |
+| --- | --- | --- |
+| Vollständig | etwa 1590 MB | nichts |
+| Reduziert | etwa 750 MB | alle Sprachen und Wörterbücher außer deiner und Englisch, weitere Symbolsätze, Hilfsprogramme und Beiwerk |
+| Minimal | etwa 620 MB | dazu Python, PDF-Import, Registerkarten, Galerie, Makros und Java, Base, Vorlagen, Erweiterungen, seltene Dateiformate, Einbindung in den Explorer, Farbpaletten |
+
+![Fenster Umfang](docs/screenshots/umfang.png)
+
+Von jeder Vorgabe aus lässt sich Einzelnes ändern, das Fenster erklärt zu jedem Punkt, was dann fehlt. Gemerkt wird, was fehlen
+soll: Was eine neue Version von LibreOffice mitbringt, ist also dabei. **Math** lässt keine Vorgabe weg, ohne es verlieren
+Dokumente mit Formeln diese beim Speichern, auch Word-Dateien.
+
+- **Installationsdatei behalten:** Solange die Version gleich bleibt, braucht eine andere Auswahl dann keinen Download. Kommt
+  eine neue Version, ersetzt deren Paket das alte.
+- **Offline-Hilfe:** legt die Hilfe in deiner Sprache auf die Platte. Sonst öffnet F1 sie im Netz.
+- **Voreinstellungen:** Tipp des Tages, Willkommensfenster, Spendenhinweise, Farben und anderes. Was du in LibreOffice selbst
+  einstellst, geht vor.
+
+### Versionen
+
+Immer die neueste, auch Release Candidates oder bei einem Zweig wie 26.2 bleiben. Zurück auf eine ältere Version geht auch:
+Portaject fragt vorher und kopiert das Profil nach `Profile <alte Version>`.
+
+### In Windows einbinden
+
+Freiwillig, nur für dein Benutzerkonto und jederzeit wieder zu entfernen: Verknüpfungen auf dem Desktop und im Startmenü,
+LibreOffice als Möglichkeit für Office-Dokumente und Anheften an die Taskleiste. Nach dem Verschieben des Ordners bietet das
+Fenster an, Verknüpfungen und Dateitypen nachzuziehen. Vor dem Löschen des Ordners dort alle Haken wegnehmen.
+
+### Umstieg von Liboject
+
+Liboject ist in Portaject aufgegangen. Es braucht keinen neuen Download:
+
+1. LibreOffice und Liboject schließen und `App`, `Profile` und `Liboject.json` aus dem Ordner `Liboject` in den Ordner
+   `LibreOffice` von Portaject verschieben.
+2. `Portaject.exe` starten, deine Auswahl ist übernommen. Bietet LibreOffice `Aktualisieren` an, geht das gleich dort. Danach auf
+   `Einrichten` klicken: Hattest du Verknüpfungen oder Dateitypen, zieht das Fenster sie auf Nachfrage nach.
+3. Den alten Ordner `Liboject` löschen. Symbole in der Taskleiste löst du von Hand und heftest sie neu an.
+
 ## Was wo liegt
 
 ```
-Browser\
-├── PBUject.exe                 eine Oberfläche für alles
-├── PBUject.json                Aussehen, Sprache, Fensterplätze, geänderte Downloadquellen
+Portaject\
+├── Portaject.exe               eine Oberfläche für alles
+├── Portaject.json              Aussehen, Sprache, Fensterplätze, geänderte Downloadquellen
 ├── Bin\
 │   ├── 7zr.exe                 Entpacker, wird von allen genutzt
 │   └── Starter\                Starter der Kanäle, kommen mit der Installation in den Ordner
@@ -104,13 +164,19 @@ Browser\
 │   ├── launcher Beta.json
 │   ├── Beta\                   Programmdateien der Beta
 │   └── Profile Beta\           Profil der Beta
+├── LibreOffice\
+│   ├── Portable LibreOffice Updater.exe   Auswahl, Versionen, Einbinden
+│   ├── LibreOffice.json        deine Auswahl
+│   ├── App\                    LibreOffice, wird bei jedem Update als Ganzes ersetzt
+│   ├── Paket\                  nur mit "Installationsdatei behalten"
+│   └── Profile\                dein LibreOffice-Profil
 └── Chrome\  Chromium\  Ungoogled Chromium\  Iron\  Edge\  Opera\  Firefox\  LibreWolf\  Thunderbird\   (gleicher Aufbau)
 ```
 
 Alle Pfade werden beim Start aus dem Programmordner berechnet, der Laufwerksbuchstabe spielt keine Rolle.
 
 **Sichern** muss man nur die `Profile`-Ordner: Lesezeichen, Einstellungen, Erweiterungen und bei Thunderbird die
-Konten samt lokaler Mails. Die Programmdateien holt PBUject jederzeit neu. Chrome, Edge und die übrigen Chromium-Browser
+Konten samt lokaler Mails, bei LibreOffice Vorlagen und eigene Wörterbücher. Die Programmdateien holt Portaject jederzeit neu. Chrome, Edge und die übrigen Chromium-Browser
 binden gespeicherte Passwörter und Cookies an das Windows-Konto, auf einem anderen Rechner lassen sie sich nicht lesen.
 
 ### Startparameter (`launcher.json`)
@@ -134,13 +200,15 @@ Wird beim ersten Start angelegt, für einen Kanal als `launcher <Kanal>.json`:
 ## Gut zu wissen
 
 - **Iron:** SRWare veröffentlicht keine Prüfsumme. Stattdessen müssen alle Programmdateien gültig vom Hersteller signiert sein.
-- **Selbst-Update der Browser:** Bei Firefox und Thunderbird schaltet PBUject es ab, sonst kämen sich beide in die Quere,
+- **Selbst-Update der Browser:** Bei Firefox und Thunderbird schaltet Portaject es ab, sonst kämen sich beide in die Quere,
   LibreWolf bringt das schon so mit. Iron hat keines. Chrome, Edge und Brave brauchen dafür einen Dienst, den die portable
-  Fassung nicht einrichtet. Opera hat dafür keinen verlässlichen Schalter: Aktualisiert es sich selbst, zeigt PBUject bis
+  Fassung nicht einrichtet. Opera hat dafür keinen verlässlichen Schalter: Aktualisiert es sich selbst, zeigt Portaject bis
   zur nächsten eigenen Installation die alte Version an.
 - **Netz:** Es gelten der Proxy und der Zertifikatsspeicher von Windows.
-- **Abgebrochene Installation:** Wird der Austausch mittendrin beendet, holt PBUject beim nächsten Start den alten Stand zurück.
-- **Alle Quellen** mit Adressen, Kennungen und Prüfsummen stehen in [docs/kanaele.md](docs/kanaele.md).
+- **Abgebrochene Installation:** Wird der Austausch mittendrin beendet, holt Portaject beim nächsten Start den alten Stand zurück.
+- **Außerhalb des Ordners** schreibt Portaject nur, was unter "In Windows einbinden" angehakt ist, und nach einem Absturz einen
+  Bericht nach `%LOCALAPPDATA%\Portaject`.
+- **Alle Quellen** mit Adressen, Kennungen und Prüfsummen stehen in [docs/kanaele.md](docs/kanaele.md), für LibreOffice in [docs/libreoffice.md](docs/libreoffice.md).
 
 ## Selbst bauen
 
@@ -151,10 +219,10 @@ Nötig sind Rust (Target `x86_64-pc-windows-msvc`), die Visual Studio Build Tool
 .\build.ps1
 ```
 
-Das Ergebnis liegt in `release\Browser`, das Paket mit `SHA256SUMS.txt` in `release\<Version>`. Beide Ordner werden bei
+Das Ergebnis liegt in `release\Portaject`, das Paket mit `SHA256SUMS.txt` in `release\<Version>`. Beide Ordner werden bei
 jedem Bau geleert.
 
-Tests: `cargo test`. Ihre Arbeitsordner liegen unter `target\tests`, die Umgebungsvariable `PU_TESTDIR` überschreibt das.
+Tests: `cargo test --workspace`. Ihre Arbeitsordner liegen unter `target\tests`, die Umgebungsvariable `PU_TESTDIR` überschreibt das.
 Netztests laufen nur mit `cargo test -- --ignored`: `live_alle` fragt alle Quellen ab, `languages_live` vergleicht
 die Sprachlisten mit Mozilla, `channels_live` installiert und `start_live` startet Kanäle wirklich (`PU_LIVE_DIR`,
 `PU_LIVE_KEYS`, `PU_LIVE_LANG`).
@@ -163,17 +231,18 @@ die Sprachlisten mit Mozilla, `channels_live` installiert und `start_live` start
 | --- | --- |
 | `src\` | der Kern als Library, Quellen unter `src\sources\`, Oberfläche unter `src\ui\` |
 | `src\bin\` | die Programme: `updater` (Übersicht), `updater_*` (Einzel-Updater), `launcher_*` (Starter) |
+| `office\` | alles zu LibreOffice, ein eigenes Paket mit eigenen Tests. Die mit echter MSI brauchen `OFFICE_MSI` |
 | `res\`, `icons\`, `assets\` | Symbole, Manifest, Versionsangaben, `7zr.exe` |
 | `vendor\frameject\` | Fenster, Themes, Schrift und Dialoge, eine Kopie, die ein Test auf Änderungen prüft |
 | `werkzeuge\` | `lizenzen.py` nach Änderungen an den Rust-Paketen, `symbole-holen.ps1` und `symbole.py` für die Symbole |
 
 ## Lizenz und Marken
 
-PBUject steht unter der [MIT-Lizenz](LICENSE), ebenso die Kopie von Frameject. Die Lizenzen der eingebauten Pakete stehen in
-[assets/LIZENZEN.txt](assets/LIZENZEN.txt) und im Programm unter "Über PBUject". Zum Entpacken liegt `7zr.exe` aus
+Portaject steht unter der [MIT-Lizenz](LICENSE), ebenso die Kopie von Frameject. Die Lizenzen der eingebauten Pakete stehen in
+[assets/LIZENZEN.txt](assets/LIZENZEN.txt) und im Programm unter "Über Portaject". Zum Entpacken liegt `7zr.exe` aus
 [7-Zip](https://www.7-zip.org) von Igor Pavlov bei, unverändert, unter der GNU LGPL.
 
-Im Paket ist kein Browser enthalten. Für jeden gelten die Bedingungen seines Herstellers. Namen und Symbole der Browser und
-von Thunderbird sind Marken ihrer Inhaber und stehen hier nur, damit man die Einträge erkennt. Eine Verbindung zu ihnen
-besteht nicht. Firefox Beta, Firefox ESR und Thunderbird ESR tragen ein zusätzliches Schild, weil ihr Symbol sonst dem der
+Im Paket ist keine der Anwendungen enthalten. Für jeden gelten die Bedingungen seines Herstellers. Namen und Symbole der Browser und
+von Thunderbird sind Marken ihrer Inhaber und stehen hier nur, damit man die Einträge erkennt. LibreOffice ist eine Marke von
+The Document Foundation, das Symbol in der Übersicht ist ein eigenes. Eine Verbindung zu ihnen besteht nicht. Firefox Beta, Firefox ESR und Thunderbird ESR tragen ein zusätzliches Schild, weil ihr Symbol sonst dem der
 normalen Fassung gleicht.

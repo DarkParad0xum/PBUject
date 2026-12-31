@@ -1,8 +1,9 @@
 //! Zwei Sprachen: Deutsch (Standard) und Englisch. Texte stehen als Paar direkt im Code:
 //! `t("Verbinden", "Connect")`. Das Programm stellt die Sprache mit [`set_lang`] ein, sie gilt dann auch für die
-//! Texte des Gerüsts.
+//! Texte des Gerüsts. Programme mit weiteren Sprachen geben mit [`set_translator`] eine Übersetzung der englischen Texte an.
 
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::RwLock;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lang {
@@ -32,14 +33,31 @@ pub fn lang_setting(l: Lang) -> &'static str {
     }
 }
 
-#[inline]
+/// Übersetzt einen englischen Text in eine weitere Sprache, unbekannte gibt sie unverändert zurück.
+pub type Translator = fn(&'static str) -> &'static str;
+
+static TRANSLATOR: RwLock<Option<Translator>> = RwLock::new(None);
+
+/// Weitere Sprachen: gilt, solange [`Lang::En`] eingestellt ist. `None` zeigt wieder Englisch.
+pub fn set_translator(f: Option<Translator>) {
+    *TRANSLATOR.write().unwrap() = f;
+}
+
 pub fn t(de: &'static str, en: &'static str) -> &'static str {
-    if lang() == Lang::En { en } else { de }
+    translate(lang(), *TRANSLATOR.read().unwrap(), de, en)
+}
+
+fn translate(lang: Lang, f: Option<Translator>, de: &'static str, en: &'static str) -> &'static str {
+    match (lang, f) {
+        (Lang::De, _) => de,
+        (Lang::En, Some(f)) => f(en),
+        (Lang::En, None) => en,
+    }
 }
 
 /// Formatierte Variante: `tf("{} Einträge", "{} entries", &[&n.to_string()])`.
-pub fn tf(de: &str, en: &str, args: &[&str]) -> String {
-    let text = if lang() == Lang::En { en } else { de };
+pub fn tf(de: &'static str, en: &'static str, args: &[&str]) -> String {
+    let text = t(de, en);
     // Weiter hinter dem Eingesetzten: ein "{}" in einem Namen ist keine Lücke
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -55,6 +73,14 @@ pub fn tf(de: &str, en: &str, args: &[&str]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_translator_replaces_the_english_text() {
+        assert_eq!(super::translate(Lang::En, Some(|en| if en == "Close" { "Fermer" } else { en }), "Schließen", "Close"), "Fermer");
+        assert_eq!(super::translate(Lang::En, Some(|en| en), "Neu", "New"), "New");
+        assert_eq!(super::translate(Lang::De, Some(|_| "falsch"), "Neu", "New"), "Neu");
+        assert_eq!(super::translate(Lang::En, None, "Neu", "New"), "New");
+    }
 
     /// Ein "{}" in einem eingesetzten Wert bleibt stehen, der nächste Wert kommt an seine Stelle.
     #[test]

@@ -2,7 +2,7 @@
 //! derselbe Browser je nach Weg in einer anderen.
 //!
 //! Reihenfolge: eigene Wahl (`language` in der Startkonfiguration), dann die im Menü gewählte Sprache der
-//! Oberfläche (`ansicht.sprache` in `PBUject.json`), dann Windows.
+//! Oberfläche (`ansicht.sprache` in `Portaject.json`), dann Windows.
 
 use crate::config::{edit_config, read_config_quiet};
 use crate::error::Result;
@@ -14,7 +14,9 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use windows_sys::Win32::Globalization::{CompareStringEx, GetLocaleInfoEx, GetUserPreferredUILanguages, LINGUISTIC_IGNORECASE, LOCALE_SENGLISHDISPLAYNAME, LOCALE_SNATIVEDISPLAYNAME, MUI_LANGUAGE_NAME};
 
-const FILE: &str = "PBUject.json";
+const FILE: &str = "Portaject.json";
+/// Bis 2.4.2
+const FORMER: &str = "PBUject.json";
 const KEY: &str = "language";
 const ENGLISH: &str = "en-US";
 
@@ -66,10 +68,37 @@ pub fn support(spec: &AppSpec) -> Support {
 }
 
 /// Einstellungen der Übersicht in `root` oder des Einzel-Updaters in dessen Unterordner. Der nimmt die Datei
-/// eine Ebene höher, wenn es sie gibt.
+/// eine Ebene höher, wenn es sie gibt. Solange [`take_over`] noch nicht lief, etwa beim ersten Start über einen
+/// Starter, ist es die Datei mit dem früheren Namen.
 pub fn settings_file(root: &Path, single: bool) -> PathBuf {
-    let shared = root.parent().filter(|_| single).filter(|p| p.join(FILE).is_file() || p.join("PBUject.exe").is_file());
-    shared.unwrap_or(root).join(FILE)
+    let shared = root.parent().filter(|_| single).filter(|p| is_base(p));
+    let file = shared.unwrap_or(root).join(FILE);
+    let former = file.with_file_name(FORMER);
+    if !file.is_file() && former.is_file() { former } else { file }
+}
+
+/// Liegt hier die Übersicht mit den gemeinsamen Einstellungen?
+fn is_base(dir: &Path) -> bool {
+    [FILE, "Portaject.exe", FORMER].iter().any(|n| dir.join(n).is_file())
+}
+
+/// Übernimmt die Einstellungen aus der Zeit als PBUject. Ältere Starter in den Ordnern der Anwendungen lesen die
+/// Sprache noch aus der früheren Datei. Sie verschwindet deshalb erst, wenn `renew` alle erneuert hat, sonst
+/// beim nächsten Start.
+pub fn take_over(file: PathBuf, renew: impl FnOnce(&Path) -> bool) -> PathBuf {
+    let (new, former) = (file.with_file_name(FILE), file.with_file_name(FORMER));
+    if !former.is_file() {
+        return file;
+    }
+    if !new.is_file() && std::fs::copy(&former, &new).is_err() {
+        // Halb geschrieben gälte sie beim nächsten Mal als übernommen
+        let _ = std::fs::remove_file(&new);
+        return former;
+    }
+    if new.parent().is_some_and(renew) {
+        let _ = std::fs::remove_file(&former);
+    }
+    new
 }
 
 // -- Windows
@@ -397,8 +426,32 @@ mod tests {
         let brave = base.join("Brave");
         std::fs::create_dir_all(&brave).unwrap();
         assert_eq!(settings_file(&brave, true), brave.join(FILE), "Ordner einzeln weitergegeben");
-        std::fs::write(base.join("PBUject.exe"), b"").unwrap();
+        std::fs::write(base.join("Portaject.exe"), b"").unwrap();
         assert_eq!(settings_file(&brave, true), base.join(FILE));
         assert_eq!(settings_file(&base, false), base.join(FILE));
+    }
+
+    #[test]
+    fn former_settings_are_taken_over() {
+        let base = testdir("settings_former");
+        let brave = base.join("Brave");
+        std::fs::create_dir_all(&brave).unwrap();
+        let (new, former) = (base.join(FILE), base.join(FORMER));
+        std::fs::write(&former, "alt").unwrap();
+        for (root, single) in [(&base, false), (&brave, true)] {
+            assert_eq!(settings_file(root, single), former, "vor der Übernahme lesen auch Starter die alte");
+        }
+        // Ein Starter war gesperrt: beide bleiben, gelesen wird die neue
+        let blocked = |dir: &Path| {
+            assert_eq!(dir, base);
+            false
+        };
+        assert_eq!(take_over(former.clone(), blocked), new);
+        assert!(former.is_file() && settings_file(&brave, true) == new);
+        // Beim nächsten Start klappt es, die inzwischen geänderte neue Datei bleibt
+        std::fs::write(&new, "neu").unwrap();
+        assert_eq!(take_over(new.clone(), |_| true), new);
+        assert!(!former.exists() && std::fs::read(&new).unwrap() == b"neu");
+        assert_eq!(take_over(new.clone(), |_| unreachable!("nichts mehr zu tun")), new);
     }
 }

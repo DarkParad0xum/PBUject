@@ -1,4 +1,4 @@
-# PBUject and Frameject
+# Portaject and Frameject
 
 MIT License
 
@@ -34,9 +34,18 @@ entries. The badges on Firefox Beta, Firefox ESR and Thunderbird ESR were added.
 
 # Browsers and Thunderbird
 
-None of them is included in the package. PBUject downloads them directly from the makers during installation, regular
+None of them is included in the package. Portaject downloads them directly from the makers during installation, regular
 Chromium from https://github.com/Hibbiki/chromium-win64, Ungoogled Chromium from
 https://github.com/ungoogled-software/ungoogled-chromium-windows. Their terms apply.
+
+# LibreOffice
+
+LibreOffice is not part of the package. Portaject downloads it directly from The Document Foundation during installation,
+its terms apply (Mozilla Public License 2.0 and others, see App\license.txt after the installation). LibreOffice is a
+trademark of The Document Foundation. Portaject is not made or endorsed by The Document Foundation.
+
+The idea comes from PorLibOfficeUpd by UndertakerBen (MIT License, https://github.com/UndertakerBen/PorLibOfficeUpd), the
+groups for a smaller LibreOffice from Holgi's shrink script in the Deskmodder forum. No code was taken from either.
 
 # Rust packages
 

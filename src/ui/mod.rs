@@ -1,11 +1,12 @@
 //! Oberfläche aus Frameject (`vendor/frameject`), gemeinsam für die Übersicht und die Einzel-Updater.
 //!
-//! Bildschirmfoto mit Beispieldaten, ohne Netz: `--screenshot <png> [--dialog ueber|theme|menue|fehler|beenden|quellen|ordner|sprache|browsersprache]
+//! Bildschirmfoto mit Beispieldaten, ohne Netz: `--screenshot <png> [--dialog ueber|theme|menue|fehler|beenden|quellen|ordner|sprache|browsersprache|unten]
 //! [--stand laden|download|aktuell|offen|sprache] [--zeile <n>] [--set "modus=Dark;theme=nord;schrift=Segoe UI;verlauf=nein;sprache=en-US"]`.
 
 mod app;
 mod editor;
 mod format;
+mod guest;
 mod model;
 mod rows;
 mod settings;
@@ -28,18 +29,20 @@ fn arg(name: &str) -> String {
 }
 
 fn icon() -> egui::IconData {
-    let img = image::load_from_memory(include_bytes!("../../assets/pbuject.png")).map(|i| i.into_rgba8()).unwrap_or_default();
+    let img = image::load_from_memory(include_bytes!("../../assets/portaject.png")).map(|i| i.into_rgba8()).unwrap_or_default();
     egui::IconData { width: img.width(), height: img.height(), rgba: img.into_raw() }
 }
 
 /// Absturzberichte liegen je Person auf dem PC, der Programmordner kann schreibgeschützt sein.
 fn crash_dir() -> PathBuf {
-    std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, Into::into).join("PBUject").join("abstuerze")
+    std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, Into::into).join("Portaject").join("abstuerze")
 }
 
 /// Mindestens so groß, wie "Downloadquellen" und "Ordner" es brauchen: kein Fenster wächst beim Öffnen
 /// eines Dialogs und springt danach zurück.
 const SIZE: [f32; 2] = [820.0, 500.0];
+/// So hoch, dass beim ersten Öffnen alle Gruppen zu sehen sind.
+const OVERVIEW_H: f32 = 540.0;
 /// Rahmen und Titelleiste, die im gemerkten Platz mitzählen
 const FRAME: [f32; 2] = [16.0, 39.0];
 
@@ -56,9 +59,12 @@ fn at_least(mut place: Place, text: u32) -> Place {
 pub fn run(spec: Option<&'static AppSpec>) -> i32 {
     let shot = Shot::from_args();
     let crashes = crash_dir();
-    frameject::crash::install(concat!("PBUject ", env!("CARGO_PKG_VERSION")), &crashes);
-    let root = if shot.is_some() { PathBuf::from(if spec.is_some() { r"D:\Browser\Edge" } else { r"D:\Browser" }) } else { app_root() };
-    let file = language::settings_file(&root, spec.is_some());
+    frameject::crash::install(concat!("Portaject ", env!("CARGO_PKG_VERSION")), &crashes);
+    let root = if shot.is_some() { PathBuf::from(if spec.is_some() { r"D:\Portaject\Edge" } else { r"D:\Portaject" }) } else { app_root() };
+    let mut file = language::settings_file(&root, spec.is_some());
+    if shot.is_none() {
+        file = language::take_over(file, crate::install::renew_all_starters);
+    }
     let mut settings = if shot.is_some() { Settings::default() } else { Settings::load(&file, spec.map_or("uebersicht", |s| s.key)) };
     for (name, value) in arg("--set").split(';').filter_map(|p| p.split_once('=')) {
         settings.set(name, value);
@@ -69,7 +75,7 @@ pub fn run(spec: Option<&'static AppSpec>) -> i32 {
     let title = spec.map_or(app::NAME, |s| s.app_title);
     let options = WindowOptions {
         title: title.into(),
-        size: SIZE,
+        size: if spec.is_none() && shot.is_none() { [SIZE[0], OVERVIEW_H] } else { SIZE },
         min_size: SIZE,
         place: settings.place.map(|p| at_least(p, settings.size)),
         text_size: settings.size,
@@ -86,7 +92,11 @@ pub fn run(spec: Option<&'static AppSpec>) -> i32 {
         let wake = move || wake.request_repaint();
         let mut model = match spec {
             Some(spec) => Model::single(&root, spec, wake),
-            None => Model::overview(&root, &crate::apps::all().collect::<Vec<_>>(), wake),
+            None => {
+                let mut m = Model::overview(&root, &crate::apps::all().collect::<Vec<_>>(), wake);
+                m.add_guests(&root, vec![std::sync::Arc::new(guest::LibreOffice)]);
+                m
+            }
         };
         model.set_open(&settings.open);
         model.overrides = Overrides::load(&file);
@@ -94,6 +104,9 @@ pub fn run(spec: Option<&'static AppSpec>) -> i32 {
         if demo {
             model.demo(&arg("--stand"));
         } else {
+            for row in &model.guests {
+                row.guest.begin(&row.root);
+            }
             model.check();
         }
         let mut app = app::App::new(ctx, hwnd, icon(), model, settings, file, root, shot);
@@ -140,7 +153,7 @@ mod tests {
         for block in lock.split("[[package]]").skip(1) {
             let mut lines = block.trim_start().lines();
             let (name, version) = (value(lines.next().unwrap()), value(lines.next().unwrap()));
-            if name != "pbuject" && name != "frameject" {
+            if !["portaject", "office", "frameject"].contains(&name.as_str()) {
                 list += &format!("{name} {version}\n");
             }
         }

@@ -1,4 +1,4 @@
-//! Aussehen und Fensterplatz in `PBUject.json` neben der exe, damit alles portabel bleibt. Ein
+//! Aussehen und Fensterplatz in `Portaject.json` neben der exe, damit alles portabel bleibt. Ein
 //! Einzel-Updater nimmt die Datei der Übersicht eine Ebene höher, wenn es sie gibt.
 
 use crate::json_out::{read_object as read, update_object};
@@ -105,7 +105,7 @@ mod tests {
 
     #[test]
     fn round_trip_keeps_other_windows() {
-        let path = testdir("settings_round").join("PBUject.json");
+        let path = testdir("settings_round").join("Portaject.json");
         assert_eq!(Settings::load(&path, "brave"), Settings::default(), "ohne Datei");
         let mut s = Settings { place: Place::parse("10:20:600:400:96"), font: "Segoe UI".into(), size: 125, open: "brave,edge".into(), tree: Some(240.0), ..Default::default() };
         s.look = Choice::new(ThemeMode::Dark, "papier fjord", false);

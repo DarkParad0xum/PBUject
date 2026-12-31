@@ -1,5 +1,5 @@
 #![windows_subsystem = "windows"]
 
 fn main() {
-    std::process::exit(pbuject::ui::run(Some(&pbuject::apps::UNGOOGLED)));
+    std::process::exit(portaject::ui::run(Some(&portaject::apps::UNGOOGLED)));
 }

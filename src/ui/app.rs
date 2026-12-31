@@ -3,8 +3,9 @@
 
 use super::editor::{Change, Editor, Topic};
 use super::format::shorten_path;
-use super::model::{Model, Notice, Row};
-use super::rows::{Action, Light};
+use super::guest::{GuestRow, Program};
+use super::model::{Line, Model, Notice, Row};
+use super::rows::{Action, Light, RowView};
 use super::settings::Settings;
 use crate::install::foreign_hint;
 use crate::language;
@@ -24,8 +25,10 @@ use frameject::ui::{icon_button, icon_button_w, name_button, paint_mark, Mark};
 use frameject::{dialog, fonts, placement, view};
 use std::path::PathBuf;
 
-pub const NAME: &str = "PBUject";
+pub const NAME: &str = "Portaject";
 const ROW_H: f32 = 30.0;
+/// Überschrift einer Gruppe
+const GROUP_H: f32 = 28.0;
 /// Breite von "Start" und der Aktion rechts in der Zeile
 const START_W: f32 = 74.0;
 const ACTION_W: f32 = 136.0;
@@ -49,7 +52,7 @@ pub struct App {
     /// Ordner der exe
     root: PathBuf,
     title: String,
-    /// Name in `PBUject.json` für den Fensterplatz
+    /// Name in `Portaject.json` für den Fensterplatz
     window: &'static str,
     title_bar: TitleBar,
     hwnd: isize,
@@ -61,6 +64,9 @@ pub struct App {
     editor: Option<Editor>,
     /// Programmsymbole der Zeilen
     icons: Vec<TextureHandle>,
+    guest_icons: Vec<TextureHandle>,
+    /// Für Fotos vom Ende der Liste
+    at_end: bool,
     shot: Option<Shot>,
 }
 
@@ -92,6 +98,7 @@ fn app_icon(key: &str) -> &'static [u8] {
         "thunderbird-daily" => include_bytes!("../../assets/apps/thunderbird-daily.png"),
         "thunderbird-esr" => include_bytes!("../../assets/apps/thunderbird-esr.png"),
         "chromium" | "chromium-stable" => include_bytes!("../../assets/apps/chromium.png"),
+        "libreoffice" => include_bytes!("../../office/assets/libreoffice.png"),
         _ => &[],
     }
 }
@@ -112,15 +119,29 @@ fn licenses() -> String {
     }
 }
 
-/// Zeichen und Farbe zum Stand, dazu der Text für Maus und Vorlesen.
-fn mark(light: Light, pal: &Palette) -> (Mark, egui::Color32, &'static str) {
+/// Zeichen und Farbe zum Stand.
+fn mark(light: Light, pal: &Palette) -> (Mark, egui::Color32) {
     match light {
-        Light::Unknown => (Mark::Off, pal.text_weak, t("Stand unbekannt oder neuer als angeboten", "Status unknown or newer than offered")),
-        Light::Current => (Mark::On, pal.ok, t("Aktuell", "Up to date")),
-        Light::Outdated => (Mark::Half, pal.danger, t("Update verfügbar", "Update available")),
-        Light::Missing => (Mark::Off, pal.warn, t("Noch nicht installiert", "Not installed yet")),
-        Light::Failed => (Mark::Bad, pal.danger, t("Prüfung fehlgeschlagen", "Check failed")),
-        Light::Foreign => (Mark::Bad, pal.warn, t("Im Ordner liegt noch Ungoogled Chromium", "The folder still contains Ungoogled Chromium")),
+        Light::Unknown => (Mark::Off, pal.text_weak),
+        Light::Current => (Mark::On, pal.ok),
+        Light::Outdated => (Mark::Half, pal.danger),
+        Light::Changed => (Mark::Half, pal.warn),
+        Light::Missing => (Mark::Off, pal.warn),
+        Light::Failed => (Mark::Bad, pal.danger),
+        Light::Foreign => (Mark::Bad, pal.warn),
+    }
+}
+
+/// Dasselbe für Maus und Vorlesen.
+fn mark_text(light: Light) -> &'static str {
+    match light {
+        Light::Unknown => t("Stand unbekannt oder neuer als angeboten", "Status unknown or newer than offered"),
+        Light::Current => t("Aktuell", "Up to date"),
+        Light::Outdated => t("Update verfügbar", "Update available"),
+        Light::Changed => t("Auswahl geändert", "Selection changed"),
+        Light::Missing => t("Noch nicht installiert", "Not installed yet"),
+        Light::Failed => t("Prüfung fehlgeschlagen", "Check failed"),
+        Light::Foreign => t("Im Ordner liegt noch Ungoogled Chromium", "The folder still contains Ungoogled Chromium"),
     }
 }
 
@@ -129,11 +150,87 @@ fn language_label() -> &'static str {
     t("Sprache (Language)", "Language (Sprache)")
 }
 
-fn action_art(row: &Row) -> Art {
-    match row.view.light {
-        Light::Current => Art::Check,
-        Light::Missing => Art::Add,
+fn action_art(view: RowView) -> Art {
+    match (view.action, view.light) {
+        (Action::SetUp, _) => Art::Gear,
+        (Action::StepBack, _) => Art::History,
+        (_, Light::Current) => Art::Check,
+        (_, Light::Missing) => Art::Add,
         _ => Art::Download,
+    }
+}
+
+/// Was in einer Zeile steht, gleich für Anwendungen, Gäste und deren Programme.
+struct Cells {
+    /// Zum Aufklappen: offen, Beschriftung
+    arrow: Option<(bool, String)>,
+    indent: bool,
+    /// Stand und Text für Maus und Vorlesen. Einzelne Programme haben keinen eigenen.
+    state: Option<(Light, String, String)>,
+    icon: Option<egui::TextureId>,
+    name: &'static str,
+    installed: String,
+    available: String,
+    /// Das Angebot verdient Aufmerksamkeit
+    news: bool,
+    start: bool,
+    action: Option<(Art, &'static str, bool)>,
+}
+
+impl Cells {
+    /// Text für Maus und Vorlesen. `head` steht nur an der Maus darüber.
+    fn state(light: Light, note: Option<&String>, name: &str, head: &str, installed: &str, available: &str) -> (Light, String, String) {
+        let text = mark_text(light);
+        let text = note.map_or(text.to_string(), |n| format!("{text}. {n}"));
+        let spoken = tf("{}: {}, installiert {}, verfügbar {}", "{}: {}, installed {}, available {}", &[name, text.trim_end_matches('.'), installed, available]);
+        (light, format!("{head}\n{text}"), spoken)
+    }
+
+    fn app(row: &Row, arrow: Option<bool>, icon: Option<egui::TextureId>, busy: bool) -> Cells {
+        let available = if row.view.light == Light::Failed { t("Fehler", "Error").into() } else { row.available.clone() };
+        let mut state = Cells::state(row.view.light, row.error.as_ref(), row.spec.app_name, row.spec.heading, &row.installed, &available);
+        if row.view.light == Light::Foreign {
+            state.1 = foreign_hint(row.spec);
+        } else if row.view.action == Action::SwitchLanguage {
+            let name = |code: Option<&String>| code.map(|c| language::name(c)).unwrap_or_default();
+            state.1 = tf("Installiert: {}\nGewünscht: {}", "Installed: {}\nWanted: {}", &[&name(row.lang.as_ref()), &name(row.release.as_ref().and_then(|r| r.lang.as_ref()))]);
+        }
+        let name = row.spec.short_name;
+        let arrow = arrow.map(|open| (open, if open { tf("{}: Kanäle ausblenden", "{}: hide channels", &[name]) } else { tf("{}: Kanäle anzeigen", "{}: show channels", &[name]) }));
+        Cells {
+            arrow,
+            indent: row.parent.is_some(),
+            state: Some(state),
+            icon,
+            name,
+            installed: row.installed.clone(),
+            available,
+            news: row.view.needs_update,
+            start: row.present && !busy,
+            action: Some((action_art(row.view), row.view.action.text(), row.view.action_enabled && !busy)),
+        }
+    }
+
+    fn guest(row: &GuestRow, open: bool, icon: Option<egui::TextureId>, busy: bool) -> Cells {
+        let name = row.guest.name();
+        let available = if row.view.light == Light::Failed { t("Fehler", "Error").into() } else { row.available.clone() };
+        let arrow = (!row.stand.programs.is_empty()).then(|| (open, if open { tf("{}: Programme ausblenden", "{}: hide programs", &[name]) } else { tf("{}: Programme anzeigen", "{}: show programs", &[name]) }));
+        Cells {
+            arrow,
+            indent: false,
+            state: Some(Cells::state(row.view.light, row.note.as_ref(), name, name, &row.installed, &available)),
+            icon,
+            name,
+            installed: row.installed.clone(),
+            available,
+            news: row.view.needs_update,
+            start: row.present() && !busy,
+            action: Some((action_art(row.view), row.view.action.text(), row.view.action_enabled && !row.window && !busy)),
+        }
+    }
+
+    fn part(program: Program, busy: bool) -> Cells {
+        Cells { arrow: None, indent: true, state: None, icon: None, name: program.title(), installed: String::new(), available: String::new(), news: false, start: !busy, action: None }
     }
 }
 
@@ -149,16 +246,14 @@ impl App {
             Some(row) if model.single => (row.spec.app_title.to_string(), row.spec.key),
             _ => (NAME.to_string(), "uebersicht"),
         };
-        let icons = model
-            .rows
-            .iter()
-            .map(|row| {
-                let size = (18.0 * ctx.pixels_per_point()).round() as u32;
-                let img = image::load_from_memory(app_icon(row.spec.key)).map(|i| i.to_rgba8()).unwrap_or_default();
-                let img = image::imageops::resize(&img, size, size, image::imageops::FilterType::Lanczos3);
-                ctx.load_texture(row.spec.key, egui::ColorImage::from_rgba_unmultiplied([size as usize; 2], img.as_raw()), egui::TextureOptions::LINEAR)
-            })
-            .collect();
+        let texture = |key: &str| {
+            let size = (18.0 * ctx.pixels_per_point()).round() as u32;
+            let img = image::load_from_memory(app_icon(key)).map(|i| i.to_rgba8()).unwrap_or_default();
+            let img = image::imageops::resize(&img, size, size, image::imageops::FilterType::Lanczos3);
+            ctx.load_texture(key, egui::ColorImage::from_rgba_unmultiplied([size as usize; 2], img.as_raw()), egui::TextureOptions::LINEAR)
+        };
+        let icons = model.rows.iter().map(|row| texture(row.spec.key)).collect();
+        let guest_icons = model.guests.iter().map(|row| texture(row.guest.key())).collect();
         App {
             model,
             stored: settings.clone(),
@@ -175,6 +270,8 @@ impl App {
             message: None,
             editor: None,
             icons,
+            guest_icons,
+            at_end: false,
             shot,
         }
     }
@@ -188,6 +285,7 @@ impl App {
                 frameject::menu::hold_open(ctx, if name == "theme" { "Themes" } else { t("Schriftgröße", "Font size") });
             }
             "menue" => self.open_menu = true,
+            "unten" => self.at_end = true,
             "sprache" => {
                 self.open_menu = true;
                 frameject::menu::hold_open(ctx, language_label());
@@ -270,7 +368,7 @@ impl App {
             }
         }
         ui.separator();
-        if item(ui, Art::Info, t("Über PBUject", "About PBUject")) {
+        if item(ui, Art::Info, t("Über Portaject", "About Portaject")) {
             self.show_about = true;
         }
         if self.settings != before {
@@ -288,13 +386,15 @@ impl App {
     fn overview(&mut self, ui: &mut Ui) {
         let pal = theme::current(ui.ctx());
         let (body, small) = (egui::TextStyle::Body.resolve(ui.style()), egui::FontId::proportional(11.5));
-        let visible = self.model.visible();
+        let lines = self.model.lines();
         // Immer bis nach unten, dann steht die Statuszeile fest über den Knöpfen
         let rows_h = (ui.available_height() - BELOW_H - HEAD_H - 4.0).max(ROW_H);
         let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), HEAD_H + rows_h + 4.0), Sense::hover());
         ui.painter().rect(area, 0.0, pal.tree_bg, Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
         // Platz für den Rollbalken nur, wenn er gebraucht wird
-        let bar = if ROW_H * visible.len() as f32 > rows_h + 0.5 { 10.0 } else { 0.0 };
+        let groups = (0..lines.len()).filter(|&n| self.model.group_title(&lines, n).is_some()).count();
+        let content = ROW_H * lines.len() as f32 + GROUP_H * groups as f32;
+        let bar = if content > rows_h + 0.5 { 10.0 } else { 0.0 };
         // Spalten: Pfeil, Stand, Symbol, Name, installiert, verfügbar, Start, Aktion
         let right = area.right() - 6.0 - bar;
         let x_action = right - ACTION_W;
@@ -313,81 +413,99 @@ impl App {
         let (mut start, mut act, mut toggle) = (None, None, None);
         let list = Rect::from_min_max(pos2(head.left(), head.bottom() + 1.0), area.max - vec2(1.0, 1.0));
         let mut list_ui = ui.new_child(egui::UiBuilder::new().max_rect(list).layout(Layout::top_down(Align::Min)));
-        egui::ScrollArea::vertical().id_salt("zeilen").auto_shrink([false, false]).show(&mut list_ui, |ui| {
+        let mut scroll = egui::ScrollArea::vertical().id_salt("zeilen").auto_shrink([false, false]);
+        if self.at_end {
+            scroll = scroll.vertical_scroll_offset((content - rows_h).max(0.0));
+        }
+        scroll.show(&mut list_ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            for (n, &i) in visible.iter().enumerate() {
-                let row = &self.model.rows[i];
+            for (n, &which) in lines.iter().enumerate() {
+                let cells = self.cells(which);
+                if let Some(title) = self.model.group_title(&lines, n) {
+                    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), GROUP_H), Sense::hover());
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, title));
+                    ui.painter().rect_filled(Rect::from_x_y_ranges(list.x_range(), r.y_range()), 0.0, pal.grid_header);
+                    ui.painter().hline(list.x_range(), r.top(), Stroke::new(1.0, pal.grid_line));
+                    line(ui, r.with_min_x(r.left() + 8.0), Align2::LEFT_CENTER, title, theme::bold(body.size), pal.text);
+                }
                 let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
                 if n > 0 {
                     ui.painter().hline(list.x_range(), r.top(), Stroke::new(1.0, pal.grid_line));
                 }
-                if n + 1 == visible.len() {
+                if n + 1 == lines.len() {
                     ui.painter().hline(list.x_range(), r.bottom(), Stroke::new(1.0, pal.grid_line));
                 }
-                if self.model.has_channels(i) {
-                    let open = self.model.is_open(i);
+                if let Some((open, label)) = &cells.arrow {
                     let at = Rect::from_min_size(r.min, vec2(ARROW_W + 4.0, ROW_H));
-                    let label = if open { tf("{}: Kanäle ausblenden", "{}: hide channels", &[row.spec.short_name]) } else { tf("{}: Kanäle anzeigen", "{}: show channels", &[row.spec.short_name]) };
-                    let resp = ui.interact(at, ui.scope_id().with(("pfeil", i)), Sense::click()).on_hover_text(&label);
-                    name_button(&resp, &label);
+                    let resp = ui.interact(at, ui.scope_id().with(("pfeil", which)), Sense::click()).on_hover_text(label);
+                    name_button(&resp, label);
                     let color = if resp.hovered() || resp.has_focus() { pal.text } else { pal.text_weak };
                     let c = at.center();
-                    let points = if open { [vec2(-4.0, -2.0), vec2(4.0, -2.0), vec2(0.0, 3.0)] } else { [vec2(-2.0, -4.0), vec2(3.0, 0.0), vec2(-2.0, 4.0)] };
+                    let points = if *open { [vec2(-4.0, -2.0), vec2(4.0, -2.0), vec2(0.0, 3.0)] } else { [vec2(-2.0, -4.0), vec2(3.0, 0.0), vec2(-2.0, 4.0)] };
                     ui.painter().add(egui::Shape::convex_polygon(points.map(|p| c + p).to_vec(), color, Stroke::NONE));
                     if resp.clicked() {
-                        toggle = Some(i);
+                        toggle = Some(which);
                     }
                 }
-                let shift = if row.parent.is_some() { ARROW_W } else { 0.0 };
+                let shift = if cells.indent { ARROW_W } else { 0.0 };
                 let left = r.left() + ARROW_W + shift;
-                let (form, color, text) = mark(row.view.light, &pal);
-                paint_mark(ui.painter(), pos2(left + 14.0, r.center().y), 5.0, form, color);
-                if let Some(tex) = self.icons.get(i) {
+                if let Some(icon) = cells.icon {
                     let at = Rect::from_center_size(pos2(left + 35.0, r.center().y), vec2(18.0, 18.0));
-                    ui.painter().image(tex.id(), at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), egui::Color32::WHITE);
+                    ui.painter().image(icon, at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), egui::Color32::WHITE);
                 }
-                line(ui, Rect::from_x_y_ranges(x_name + shift..=x_installed - value_w + 12.0, r.y_range()), Align2::LEFT_CENTER, row.spec.short_name, body.clone(), pal.text);
-                line(ui, Rect::from_x_y_ranges(x_installed - value_w..=x_installed, r.y_range()), Align2::RIGHT_CENTER, &row.installed, body.clone(), pal.text);
-                let offer = if row.view.needs_update { pal.text } else { pal.text_weak };
-                let available = if row.view.light == Light::Failed { t("Fehler", "Error") } else { &row.available };
-                line(ui, Rect::from_x_y_ranges(x_installed..=x_available, r.y_range()), Align2::RIGHT_CENTER, available, body.clone(), offer);
-                let info = ui.interact(Rect::from_x_y_ranges(r.left() + ARROW_W + 4.0..=x_start - 8.0, r.y_range()), ui.scope_id().with(("zeile", i)), Sense::hover());
-                let text = row.error.as_ref().map_or(text.to_string(), |e| format!("{text}. {e}"));
-                let spoken = tf("{}: {}, installiert {}, verfügbar {}", "{}: {}, installed {}, available {}", &[row.spec.app_name, text.trim_end_matches('.'), &row.installed, available]);
-                info.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &spoken));
-                info.on_hover_text(match row.view.light {
-                    Light::Foreign => foreign_hint(row.spec),
-                    _ if row.view.action == Action::SwitchLanguage => {
-                        let name = |code: Option<&String>| code.map(|c| language::name(c)).unwrap_or_default();
-                        tf("Installiert: {}\nGewünscht: {}", "Installed: {}\nWanted: {}", &[&name(row.lang.as_ref()), &name(row.release.as_ref().and_then(|r| r.lang.as_ref()))])
-                    }
-                    _ => format!("{}\n{text}", row.spec.heading),
-                });
+                line(ui, Rect::from_x_y_ranges(x_name + shift..=x_installed - value_w + 12.0, r.y_range()), Align2::LEFT_CENTER, cells.name, body.clone(), pal.text);
+                line(ui, Rect::from_x_y_ranges(x_installed - value_w..=x_installed, r.y_range()), Align2::RIGHT_CENTER, &cells.installed, body.clone(), pal.text);
+                let offer = if cells.news { pal.text } else { pal.text_weak };
+                line(ui, Rect::from_x_y_ranges(x_installed..=x_available, r.y_range()), Align2::RIGHT_CENTER, &cells.available, body.clone(), offer);
+                let info = ui.interact(Rect::from_x_y_ranges(r.left() + ARROW_W + 4.0..=x_start - 8.0, r.y_range()), ui.scope_id().with(("zeile", which)), Sense::hover());
+                let spoken = cells.state.as_ref().map_or(cells.name, |(_, _, spoken)| spoken);
+                info.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, spoken));
+                if let Some((light, hover, _)) = &cells.state {
+                    let (form, color) = mark(*light, &pal);
+                    paint_mark(ui.painter(), pos2(left + 14.0, r.center().y), 5.0, form, color);
+                    info.on_hover_text(hover);
+                }
 
                 let button = |ui: &mut Ui, x: f32, w: f32, art: Art, label: &str, on: bool| {
                     let at = Rect::from_min_size(pos2(x, r.center().y - 11.0), vec2(w, 22.0));
                     // Eigenes Kind, ein Bereich in `ui` rückte die nächste Zeile hoch
-                    let mut ui = ui.new_child(egui::UiBuilder::new().id_salt((i, x as i32)).max_rect(at));
+                    let mut ui = ui.new_child(egui::UiBuilder::new().id_salt((which, x as i32)).max_rect(at));
                     icon_button_w(&mut ui, art, label, on, w).clicked()
                 };
-                if button(ui, x_start, START_W, Art::Play, "Start", row.present && !self.model.busy) {
-                    start = Some(i);
+                if button(ui, x_start, START_W, Art::Play, "Start", cells.start) {
+                    start = Some(which);
                 }
-                if button(ui, x_action, ACTION_W, action_art(row), row.view.action.text(), row.view.action_enabled && !self.model.busy) {
-                    act = Some(i);
+                if let Some((art, label, on)) = cells.action {
+                    if button(ui, x_action, ACTION_W, art, label, on) {
+                        act = Some(which);
+                    }
                 }
             }
         });
-        if let Some(i) = toggle {
-            self.model.toggle(i);
+        if let Some(which) = toggle {
+            self.model.toggle(which);
             self.settings.open = self.model.open_keys();
             self.save();
         }
-        if let Some(i) = start {
-            self.model.start(i);
+        match start {
+            Some(Line::App(i)) => self.model.start(i),
+            Some(Line::Guest(g)) => self.model.start_guest(g, None),
+            Some(Line::Part(g, p)) => self.model.start_guest(g, Some(p)),
+            None => {}
         }
-        if let Some(i) = act {
-            self.model.install_one(i);
+        match act {
+            Some(Line::App(i)) => self.model.install_one(i),
+            Some(Line::Guest(g)) => self.model.guest_action(g),
+            Some(Line::Part(..)) | None => {}
+        }
+    }
+
+    fn cells(&self, which: Line) -> Cells {
+        let (m, busy) = (&self.model, self.model.busy);
+        match which {
+            Line::App(i) => Cells::app(&m.rows[i], m.has_channels(i).then(|| m.is_open(i)), self.icons.get(i).map(|t| t.id()), busy),
+            Line::Guest(g) => Cells::guest(&m.guests[g], m.is_guest_open(g), self.guest_icons.get(g).map(|t| t.id()), busy),
+            Line::Part(_, p) => Cells::part(p, busy),
         }
     }
 
@@ -442,7 +560,7 @@ impl App {
     fn dialogs(&mut self, ctx: &egui::Context) {
         if self.show_about {
             let single = self.model.rows.first().filter(|_| self.model.single).map(|r| r.spec.app_name);
-            let what = single.map_or(t("Portable Browser starten und aktuell halten", "Start portable browsers and keep them up to date").into(), |n| tf("Hält {} in diesem Ordner aktuell", "Keeps {} in this folder up to date", &[n]));
+            let what = single.map_or(t("Portable Programme starten und aktuell halten", "Start portable applications and keep them up to date").into(), |n| tf("Hält {} in diesem Ordner aktuell", "Keeps {} in this folder up to date", &[n]));
             let facts = Facts {
                 name: NAME.into(),
                 version: env!("CARGO_PKG_VERSION").into(),
@@ -557,6 +675,9 @@ mod tests {
     fn every_row_has_an_icon() {
         for spec in crate::apps::all() {
             assert!(image::load_from_memory(super::app_icon(spec.key)).is_ok(), "{}", spec.key);
+        }
+        for key in crate::ui::guest::KEYS {
+            assert!(image::load_from_memory(super::app_icon(key)).is_ok(), "{key}");
         }
     }
 }

@@ -1,0 +1,3 @@
+#define PU_ICON "../icons/libreoffice.ico"
+#define PU_DESC "Portable LibreOffice Updater"
+#include "common.rc"

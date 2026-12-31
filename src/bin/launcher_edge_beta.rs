@@ -1,5 +1,5 @@
 #![windows_subsystem = "windows"]
 
 fn main() {
-    std::process::exit(pbuject::launch::launcher_main(&pbuject::apps::EDGE_BETA));
+    std::process::exit(portaject::launch::launcher_main(&portaject::apps::EDGE_BETA));
 }

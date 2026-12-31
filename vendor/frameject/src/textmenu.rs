@@ -61,13 +61,25 @@ pub(crate) fn feed(ctx: &egui::Context, input: &mut egui::RawInput) {
     input.events.extend(ctx.data_mut(|d| d.remove_temp::<Vec<egui::Event>>(everywhere_id())).unwrap_or_default());
 }
 
+/// Liest das Feld, ohne ihm den Fokus zu nehmen: `read_response` wertet einen Klick daneben erneut aus. Wer den Fokus
+/// erst nach dem Zeichnen bekam, etwa im Dialog, den dieser Klick geöffnet hat, verlöre ihn wieder.
+fn peek(ctx: &egui::Context, id: egui::Id) -> Option<egui::Response> {
+    let had = ctx.memory(|m| m.has_focus(id));
+    let resp = ctx.read_response(id);
+    // Nur wenn er weg ist: neu gesetzt vergisst egui, dass Pfeile und Tab dem Feld gehören
+    if had && !ctx.memory(|m| m.has_focus(id)) {
+        ctx.memory_mut(|m| m.request_focus(id));
+    }
+    resp
+}
+
 /// Das Kontextmenü für jedes Textfeld im Programm, das kein eigenes hat. `window` ruft es nach dem Zeichnen auf. Es kennt
 /// den Text der Felder nicht, sondern schickt ihnen dieselben Eingaben wie die Tasten daneben.
 pub(crate) fn everywhere(ctx: &egui::Context) {
     use egui::PointerButton::Secondary;
     let mut me: Everywhere = ctx.data(|d| d.get_temp(everywhere_id())).unwrap_or_default();
     // Zustand hat nur ein Textfeld. Schon das Drücken der rechten Taste gibt ihm den Fokus
-    let field = ctx.memory(|m| m.focused()).and_then(|id| Some((id, egui::TextEdit::load_state(ctx, id)?, ctx.read_response(id)?)));
+    let field = ctx.memory(|m| m.focused()).and_then(|id| Some((id, egui::TextEdit::load_state(ctx, id)?, peek(ctx, id)?)));
     if let Some((id, mut state, resp)) = field {
         let right = resp.contains_pointer() && ctx.input(|i| i.pointer.button_down(Secondary) || i.pointer.button_released(Secondary));
         match me.last.filter(|l| right && l.0 == id && !l.1.is_empty()) {
@@ -84,7 +96,7 @@ pub(crate) fn everywhere(ctx: &egui::Context) {
     }
     if let Some((id, range)) = me.open {
         let mut chosen = None;
-        let shown = ctx.read_response(id).and_then(|r| r.context_menu(|ui| chosen = items(ui, !range.is_empty())));
+        let shown = peek(ctx, id).and_then(|r| r.context_menu(|ui| chosen = items(ui, !range.is_empty())));
         if shown.is_none() || chosen.is_some() {
             me.open = None;
         }
@@ -344,6 +356,49 @@ mod tests {
             got = got.or(copied(&o));
         }
         assert_eq!(got.as_deref(), Some("/home/fhusr02/web"));
+    }
+
+    /// Ein Klick öffnet einen Dialog, der im selben Bild ein Feld auswählt. Es behält den Fokus, ein Klick daneben nimmt ihn.
+    #[test]
+    fn a_field_chosen_by_the_click_that_opens_it_keeps_the_focus() {
+        let ctx = egui::Context::default();
+        let (mut open, mut text, mut row) = (false, String::new(), egui::Rect::NOTHING);
+        let mut step = |events: Vec<egui::Event>| {
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 300.0))), events, ..Default::default() };
+            let mut out = ctx.run_ui(input, |ui| {
+                let r = ui.button("Datenbank");
+                row = r.rect;
+                let first = r.clicked() && !open;
+                open |= first;
+                if open {
+                    ui.add_space(100.0);
+                    let field = ui.add(egui::TextEdit::singleline(&mut text));
+                    if first {
+                        field.request_focus();
+                    }
+                }
+                everywhere(ui.ctx());
+            });
+            out.textures_delta.clear();
+            (row.center(), ctx.memory(|m| m.focused().is_some()))
+        };
+        let btn = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        step(vec![]);
+        let (pos, _) = step(vec![]);
+        let arrow = egui::Event::Key { key: egui::Key::ArrowUp, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
+        for (pos, focus) in [(pos, true), (egui::pos2(300.0, 280.0), false)] {
+            step(vec![egui::Event::PointerMoved(pos)]);
+            step(vec![btn(pos, true)]);
+            step(vec![btn(pos, false)]);
+            step(vec![]);
+            assert_eq!(step(vec![]).1, focus, "nach dem Klick auf {pos:?}");
+            if focus {
+                let before = ctx.memory(|m| m.focused());
+                step(vec![arrow.clone()]);
+                step(vec![]);
+                assert_eq!(ctx.memory(|m| m.focused()), before, "Pfeil hoch bleibt im Feld");
+            }
+        }
     }
 
     #[test]

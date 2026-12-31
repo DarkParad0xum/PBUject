@@ -329,7 +329,7 @@ impl Editor {
         let pal = theme::current(ui.ctx());
         let i = self.current;
         let fields = self.rows[i].spec.source.fields;
-        ui.label(RichText::new(t("Hier fragt PBUject nach der neuesten Version. Den Link zur Datei nennt die Antwort.", "PBUject asks for the latest version here. The answer contains the link to the file.")).color(pal.text_weak));
+        ui.label(RichText::new(t("Hier fragt Portaject nach der neuesten Version. Den Link zur Datei nennt die Antwort.", "Portaject asks for the latest version here. The answer contains the link to the file.")).color(pal.text_weak));
         let mut edited = false;
         for f in fields {
             if let Some(value) = self.sources[i].get_mut(f.id) {
@@ -464,7 +464,7 @@ impl Editor {
             }
         }).response.labelled_by(name.id);
         ui.add_space(6.0);
-        weak(ui, t("Automatisch folgt der Sprache, die im Menü für PBUject gewählt ist, sonst der von Windows.", "Automatic follows the language chosen for PBUject in the menu, otherwise that of Windows."));
+        weak(ui, t("Automatisch folgt der Sprache, die im Menü für Portaject gewählt ist, sonst der von Windows.", "Automatic follows the language chosen for Portaject in the menu, otherwise that of Windows."));
         weak(ui, if language::support(e.spec) == Support::Package {
             t(
                 "Jede Sprache ist hier ein eigenes Paket. Nach dem Umstellen bietet die Übersicht \"Sprache wechseln\" an, das Profil bleibt erhalten.",

@@ -1,5 +1,6 @@
 //! Beschreibung einer Anwendung und einer herunterladbaren Version.
 
+use crate::apps::Category;
 use crate::sources::Source;
 use std::path::{Path, PathBuf};
 
@@ -39,7 +40,9 @@ pub enum InstallKind {
 #[derive(Debug)]
 pub struct AppSpec {
     pub key: &'static str,
-    /// Unterordner unter `Browser\`, ein Kanal teilt ihn mit seiner Hauptzeile.
+    /// Überschrift, unter der sie in der Übersicht steht
+    pub category: Category,
+    /// Unterordner im Programmordner, ein Kanal teilt ihn mit seiner Hauptzeile.
     pub folder_name: &'static str,
     /// Name des Kanals, `None` bei einer Hauptzeile.
     pub channel: Option<&'static str>,
@@ -86,7 +89,7 @@ impl AppSpec {
         self.install_dir(root).join(self.exe_name)
     }
 
-    /// Ordner dieser Anwendung unterhalb der zentralen `Browser`-Ebene.
+    /// Ordner dieser Anwendung unterhalb des Programmordners.
     pub fn app_dir(&self, base: &Path) -> PathBuf {
         base.join(self.folder_name)
     }

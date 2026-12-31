@@ -1,4 +1,4 @@
-# PBUject und Frameject
+# Portaject und Frameject
 
 MIT License
 
@@ -34,9 +34,19 @@ Einträge erkennt. Die Schilder an Firefox Beta, Firefox ESR und Thunderbird ESR
 
 # Browser und Thunderbird
 
-Im Paket ist keiner davon enthalten. PBUject lädt sie bei der Installation direkt bei den Herstellern, das normale
+Im Paket ist keiner davon enthalten. Portaject lädt sie bei der Installation direkt bei den Herstellern, das normale
 Chromium bei https://github.com/Hibbiki/chromium-win64, Ungoogled Chromium bei
 https://github.com/ungoogled-software/ungoogled-chromium-windows. Es gelten deren Bedingungen.
+
+# LibreOffice
+
+LibreOffice liegt dem Paket nicht bei. Portaject lädt es bei der Installation direkt bei The Document Foundation, es gelten
+deren Bedingungen (Mozilla Public License 2.0 und weitere, nach der Installation in App\license.txt). LibreOffice ist eine
+Marke von The Document Foundation. Portaject stammt nicht von The Document Foundation und wird von ihr nicht unterstützt.
+
+Die Idee dazu stammt von PorLibOfficeUpd von UndertakerBen (MIT-Lizenz, https://github.com/UndertakerBen/PorLibOfficeUpd), die
+Gruppen für ein kleineres LibreOffice von Holgis Shrink-Skript aus dem Deskmodder-Forum. Quelltext wurde von beiden nicht
+übernommen.
 
 # Rust-Pakete
 

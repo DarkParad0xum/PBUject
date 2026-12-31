@@ -1,12 +1,12 @@
 [package]
 name = "frameject"
-version = "0.9.4"
+version = "0.9.9"
 edition = "2021"
 publish = false
 description = "Gemeinsames Grundgerüst für egui-Programme unter Windows: Fenster, Titelleiste, Themes, Schrift, Symbole, Dialoge"
 
 [features]
-default = ["brand"]
+default = []
 # Zeile und Zeichen der Programmfamilie im Dialog "Über ...", ohne: default-features = false
 brand = []
 

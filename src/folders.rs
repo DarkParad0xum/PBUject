@@ -15,6 +15,9 @@ use std::path::{Component, Path, PathBuf, Prefix};
 const APP_KEY: &str = "app_dir";
 const PROFILE_KEY: &str = "user_data_dir";
 
+/// Ordner neben den Browsern, die einer Anwendung mit eigenem Fenster gehören. Sie tauscht darin selbst aus.
+pub const GUESTS: [&str; 1] = ["LibreOffice"];
+
 /// Wie eingetragen, relativ zum Ordner der Anwendung oder absolut.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Folders {
@@ -174,6 +177,13 @@ impl Entry {
         Some(self.folders.profile.trim()).filter(|p| !p.is_empty()).map(|p| self.root.join(p))
     }
 
+    /// Gehört der Ordner einer Anwendung, die nicht unter `all` steht?
+    fn guest(&self, dir: &Path, place: Place) -> Option<String> {
+        let base = self.root.parent()?;
+        let name = GUESTS.iter().find(|g| overlap(dir, &place(&base.join(g))))?;
+        Some(tf("Dieser Ordner gehört {}.", "This folder belongs to {}.", &[name]))
+    }
+
     /// Alles, was eine Installation löscht oder ersetzt.
     fn cleared(&self) -> [PathBuf; 4] {
         let app = self.app();
@@ -203,6 +213,9 @@ fn check(all: &[Entry], i: usize, place: Place) -> Option<String> {
         return Some(text);
     }
     let profile = place(&me.profile()?);
+    if let Some(text) = me.guest(&profile, place) {
+        return Some(text);
+    }
     for (_, other) in all.iter().enumerate().filter(|(j, _)| *j != i) {
         let name = other.spec.app_name;
         if other.cleared().iter().any(|p| overlap(&profile, &place(p))) {
@@ -233,7 +246,10 @@ fn app_problem(all: &[Entry], i: usize, place: Place) -> Option<String> {
         return Some(t("Der App-Ordner darf nicht der Ordner der Anwendung sein oder ihn enthalten.", "The app folder must not be the folder of the application or contain it.").into());
     }
     if overlap(&app, &place(&me.root.join(me.spec.temp_dirname))) {
-        return Some(t("Diesen Ordner braucht PBUject beim Herunterladen.", "PBUject needs this folder for downloading.").into());
+        return Some(t("Diesen Ordner braucht Portaject beim Herunterladen.", "Portaject needs this folder for downloading.").into());
+    }
+    if let Some(text) = me.guest(&app, place) {
+        return Some(text);
     }
     let mine = me.cleared().map(|p| place(&p));
     let hits = |path: &Path| mine.iter().any(|p| overlap(p, path));
@@ -327,6 +343,23 @@ mod tests {
             let got = ok(app, profile);
             assert!(got.as_deref().is_some_and(|t| t.contains(text)), "{app} {profile}: {got:?}");
         }
+    }
+
+    #[test]
+    fn guest_folders_are_taboo() {
+        let base = testdir("folders_guest");
+        let said = |f: Folders| (problem(&entries(&base, f.clone()), 0), quick_problem(&entries(&base, f), 0));
+        for dir in [r"..\LibreOffice", r"..\libreoffice\App", r"..\LibreOffice\Profile\x"] {
+            for folders in [f(dir, "Profile"), f("App", dir)] {
+                let (slow, quick) = said(folders);
+                assert_eq!((slow.as_deref(), quick.as_deref()), (Some("Dieser Ordner gehört LibreOffice."), Some("Dieser Ordner gehört LibreOffice.")), "{dir}");
+            }
+        }
+        assert_eq!(said(f(r"..\LibreOffice2", r"..\LibreOffice Profil")), (None, None));
+        // Von Hand eingetragen fällt es vor dem Austausch auf
+        let root = BRAVE.app_dir(&base);
+        save(&BRAVE, &root, &f(r"..\LibreOffice\App", "Profile")).unwrap();
+        assert!(check_target(&BRAVE, &root).unwrap_err().0.contains("gehört LibreOffice"));
     }
 
     #[test]

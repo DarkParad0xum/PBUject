@@ -17,6 +17,8 @@ pub enum Light {
     Failed,
     /// Im Ordner liegt noch eine andere Anwendung
     Foreign,
+    /// Aktuell, aber die Auswahl passt nicht mehr zur Installation
+    Changed,
 }
 
 /// Der Text entsteht erst beim Zeichnen, die Sprache kann jederzeit wechseln.
@@ -29,6 +31,10 @@ pub enum Action {
     Current,
     Downgrade,
     SwitchLanguage,
+    /// Die übrigen öffnen das eigene Fenster einer Anwendung
+    SetUp,
+    Rearrange,
+    StepBack,
 }
 
 impl Action {
@@ -41,6 +47,9 @@ impl Action {
             Action::Current => t("Aktuell", "Up to date"),
             Action::Downgrade => t("Zurückstufen", "Downgrade"),
             Action::SwitchLanguage => t("Sprache wechseln", "Change language"),
+            Action::SetUp => t("Einrichten", "Set up"),
+            Action::Rearrange => t("Neu einrichten", "Set up again"),
+            Action::StepBack => t("Zurückgehen", "Go back"),
         }
     }
 }

@@ -99,25 +99,22 @@ def app_window(small):
     return Image.alpha_composite(c, ImageChops.offset(layer, 0, cy - N // 2))
 
 
-def globe(d, c, r, w, line, small):
-    d.ellipse((c - r, c - r, c + r, c + r), outline=line, width=w)
-    k = r * 0.46
-    d.ellipse((c - k, c - r, c + k, c + r), outline=line, width=w)
-    if small:
-        d.rectangle((c - r, c - w / 2, c + r, c + w / 2), fill=line)
-        return
-    for y in (-0.42, 0.42):
-        half = r * math.sqrt(1 - y * y) - w / 2
-        d.rectangle((c - half, c + y * r - w / 2, c + half, c + y * r + w / 2), fill=line)
-
-
-def folder_globe(small):
-    """Symbol des obersten Ordners: Weltkugel als Scheibe."""
+def folder_tiles(small):
+    """Symbol des obersten Ordners: Mappe mit vier Kacheln, eine davon frisch."""
+    im, d = canvas()
+    dark = (20, 66, 140)
+    d.rounded_rectangle((24, 120, 470, 420), radius=80, fill=dark)
+    d.rounded_rectangle((24, 200, N - 25, N - 110), radius=80, fill=dark)
     mask = Image.new("L", (N, N))
-    ImageDraw.Draw(mask).ellipse((24, 24, N - 25, N - 25), fill=255)
-    im = gradient((66, 170, 232), (18, 92, 176))
-    im.putalpha(mask)
-    globe(ImageDraw.Draw(im), N // 2, N // 2 - 24, 74 if small else 44, (232, 245, 255), small)
+    ImageDraw.Draw(mask).rounded_rectangle((24, 290, N - 25, N - 90), radius=80, fill=255)
+    front = gradient((70, 150, 240), (28, 92, 190))
+    front.putalpha(mask)
+    im = Image.alpha_composite(im, front)
+    d = ImageDraw.Draw(im)
+    size, gap = (210, 70) if small else (190, 54)
+    for i, color in enumerate(("white", "white", "white", (120, 230, 160))):
+        x, y = N // 2 - size - gap // 2 + i % 2 * (size + gap), 612 - size - gap // 2 + i // 2 * (size + gap)
+        d.rounded_rectangle((x, y, x + size, y + size), radius=44, fill=color)
     return im
 
 
@@ -177,11 +174,11 @@ def main():
     for key, frames in everything:
         write_ico(icons / f"{key}.ico", frames)
         frames[SIZES.index(64)].save(apps / f"{key}.png", optimize=True)
-    for name, path, draw in (("PBUject", icons / "updater.ico", app_window), ("Ordner", ROOT / "res/bin/browser.ico", folder_globe)):
+    for name, path, draw in (("Portaject", icons / "updater.ico", app_window), ("Ordner", ROOT / "res/bin/portaject.ico", folder_tiles)):
         frames = [at(draw, s) for s in SIZES]
         write_ico(path, frames)
         everything.append((name, frames))
-    everything[-2][1][-1].save(ROOT / "assets/pbuject.png", optimize=True)
+    everything[-2][1][-1].save(ROOT / "assets/portaject.png", optimize=True)
     if len(sys.argv) == 3:
         sample(Path(sys.argv[2]), everything)
 

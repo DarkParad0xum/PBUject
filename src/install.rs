@@ -282,6 +282,13 @@ pub fn renew_starters(spec: &AppSpec, root: &Path) -> Vec<String> {
     warnings
 }
 
+/// Erneuert die Starter aller vorhandenen Anwendungen unter `base`. `false`, wenn einer nicht ging. Ohne
+/// `is_installed`: dort kann gerade ein anderes Fenster installieren.
+pub fn renew_all_starters(base: &Path) -> bool {
+    let present = crate::apps::all().map(|s| (s, s.app_dir(base))).filter(|(s, root)| s.exe_path(root).is_file());
+    present.map(|(s, root)| renew_starters(s, &root).is_empty()).fold(true, |all, ok| all && ok)
+}
+
 /// Für selbstentpackende Installer. Liegt die Programmdatei nach dem ersten
 /// Entpacken nicht vor (Brave, Edge), wird das innere Archiv zusätzlich entpackt.
 fn install_from_installer(

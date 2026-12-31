@@ -7,12 +7,14 @@
 
 use frameject::i18n::{t, tf};
 use super::format::{installed_text, progress_detail};
+use super::guest::{self, guest_view, Guest, GuestRow, Offer, Program};
 use super::rows::{row_view, summary, Action, Light, RowView};
 use crate::folders::{self, Folders};
 use crate::install::{install_release, renew_starters};
 use crate::launch::launch;
 use crate::language;
 use crate::sources::{language_before, Changes, Kind, Overrides};
+use crate::apps::Category;
 use crate::spec::{AppSpec, Release};
 use crate::state::{app_in_use, foreign_install, installed_language, installed_release, is_installed};
 use std::collections::{BTreeSet, VecDeque};
@@ -31,6 +33,22 @@ pub enum Event {
     Warning(String),
     InstallFailed(usize, String),
     InstallDone,
+    /// Dasselbe für die Gäste, `usize` zählt in `guests`
+    GuestOffer(u32, usize, Offer),
+    GuestCheckFailed(u32, usize, String),
+    GuestUpdated(usize),
+    GuestFailed(usize, String),
+    /// Das eigene Fenster ist wieder zu
+    GuestClosed(usize),
+}
+
+/// Eine sichtbare Zeile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Line {
+    App(usize),
+    Guest(usize),
+    /// Einzelnes Programm eines Gastes
+    Part(usize, Program),
 }
 
 /// Briefkasten für Arbeitsthreads, weckt nach jedem Ereignis die Oberfläche.
@@ -79,6 +97,8 @@ pub struct Notice {
 
 pub struct Model {
     pub rows: Vec<Row>,
+    /// Anwendungen mit eigenem Fenster, im Einzel-Updater keine
+    pub guests: Vec<GuestRow>,
     /// Einzel-Updater: nur eine Anwendung mit ihren Kanälen
     pub single: bool,
     pub busy: bool,
@@ -123,6 +143,7 @@ impl Model {
         };
         Model {
             rows: apps.into_iter().enumerate().map(row).collect(),
+            guests: Vec::new(),
             single,
             busy: false,
             status: String::new(),
@@ -139,6 +160,22 @@ impl Model {
         }
     }
 
+    /// Hängt Anwendungen mit eigenem Fenster an, ihre Ordner liegen in `base`.
+    pub fn add_guests(&mut self, base: &Path, guests: Vec<Arc<dyn Guest>>) {
+        self.guests.extend(guests.into_iter().map(|guest| GuestRow {
+            root: base.join(guest.dir()),
+            guest,
+            run: 0,
+            stand: Default::default(),
+            offer: None,
+            installed: "—".into(),
+            available: "—".into(),
+            note: None,
+            view: PENDING,
+            window: false,
+        }));
+    }
+
     /// Einzel-Updater mit nur einer Zeile, dann sind die Texte ausführlicher.
     fn alone(&self) -> bool {
         self.single && self.visible().len() == 1
@@ -146,7 +183,7 @@ impl Model {
 
     /// Anzahl für "Alle aktualisieren".
     pub fn pending(&self) -> usize {
-        self.rows.iter().filter(|r| r.view.needs_update).count()
+        self.rows.iter().filter(|r| r.view.needs_update).count() + self.guests.iter().filter(|g| g.wants_update()).count()
     }
 
     // -- Kanäle auf- und zuklappen
@@ -168,8 +205,38 @@ impl Model {
         (0..self.rows.len()).filter(|&i| self.shows(i)).collect()
     }
 
-    pub fn toggle(&mut self, i: usize) {
-        let Some(key) = self.rows.get(i).map(|r| r.spec.key) else { return };
+    /// Alles, was die Übersicht zeigt: erst die Browser und Mailprogramme, dahinter die Gäste mit ihren Programmen.
+    pub fn lines(&self) -> Vec<Line> {
+        let mut all: Vec<Line> = self.visible().into_iter().map(Line::App).collect();
+        for (g, row) in self.guests.iter().enumerate() {
+            all.push(Line::Guest(g));
+            if self.open.contains(row.guest.key()) {
+                all.extend(row.stand.programs.iter().map(|&p| Line::Part(g, p)));
+            }
+        }
+        all
+    }
+
+    fn category(&self, line: Line) -> Category {
+        match line {
+            Line::App(i) => self.rows[i].spec.category,
+            Line::Guest(g) | Line::Part(g, _) => self.guests[g].guest.category(),
+        }
+    }
+
+    /// Überschrift über der Zeile `n` von `lines`. Im Einzel-Updater gibt es keine.
+    pub fn group_title(&self, lines: &[Line], n: usize) -> Option<&'static str> {
+        let category = |n: usize| self.category(lines[n]);
+        (!self.single && (n == 0 || category(n) != category(n - 1))).then(|| category(n).title())
+    }
+
+    pub fn toggle(&mut self, line: Line) {
+        let key = match line {
+            Line::App(i) => self.rows.get(i).map(|r| r.spec.key),
+            Line::Guest(g) => self.guests.get(g).map(|g| g.guest.key()),
+            Line::Part(..) => None,
+        };
+        let Some(key) = key else { return };
         if !self.open.remove(key) {
             self.open.insert(key);
         }
@@ -183,7 +250,11 @@ impl Model {
     }
 
     pub fn set_open(&mut self, keys: &str) {
-        self.open = keys.split(',').filter_map(|k| crate::apps::all().map(|s| s.key).find(|key| *key == k)).collect();
+        self.open = keys.split(',').filter_map(|k| crate::apps::all().map(|s| s.key).chain(guest::KEYS).find(|key| *key == k)).collect();
+    }
+
+    pub fn is_guest_open(&self, g: usize) -> bool {
+        self.guests.get(g).is_some_and(|g| self.open.contains(g.guest.key()))
     }
 
     // -- Ereignisse
@@ -199,6 +270,44 @@ impl Model {
         match event {
             // Ergebnis einer Prüfung, die inzwischen neu gestartet wurde
             Event::Release(run, i, _) | Event::CheckFailed(run, i, _) if self.rows.get(i).is_none_or(|r| r.run != run) => {}
+            Event::GuestOffer(run, g, _) | Event::GuestCheckFailed(run, g, _) if self.guests.get(g).is_none_or(|r| r.run != run) => {}
+            Event::GuestOffer(_, g, offer) => {
+                let row = &mut self.guests[g];
+                row.available = offer.release.version.clone();
+                (row.view, row.note) = guest_view(&offer);
+                row.offer = Some(offer);
+                if !self.busy {
+                    self.read_guest(g);
+                    self.summarize(None);
+                }
+            }
+            Event::GuestCheckFailed(_, g, message) => {
+                let row = &mut self.guests[g];
+                row.available = "—".into();
+                row.note = Some(message);
+                // Das Fenster bleibt erreichbar, dort steht die Downloadquelle
+                row.view = RowView { light: Light::Failed, action: Action::SetUp, action_enabled: true, ..PENDING };
+                if !self.busy {
+                    self.status = tf("{}: Versionsprüfung fehlgeschlagen.", "{}: version check failed.", &[row.guest.name()]);
+                }
+            }
+            // Was jetzt gilt, sagt die nächste Abfrage
+            Event::GuestUpdated(g) => self.guests[g].run = 0,
+            Event::GuestFailed(g, message) => {
+                self.failed = true;
+                let row = &mut self.guests[g];
+                self.notices.push_back(Notice { error: true, text: format!("{}:\n\n{message}", row.guest.name()) });
+                // Vielleicht lag es am Stand von vorhin
+                row.run = 0;
+            }
+            Event::GuestClosed(g) => {
+                self.guests[g].window = false;
+                self.guests[g].run = 0;
+                if !self.busy {
+                    self.read_guest(g);
+                    self.check_new();
+                }
+            }
             Event::Release(_, i, release) => {
                 self.offer(i, release);
                 // Während einer Installation nur merken, `InstallDone` wertet aus
@@ -243,6 +352,9 @@ impl Model {
                 for i in 0..self.rows.len() {
                     self.read_disk(i);
                 }
+                for g in 0..self.guests.len() {
+                    self.read_guest(g);
+                }
                 let failed = std::mem::take(&mut self.failed);
                 let done = self.rows.first().filter(|r| self.alone() && r.present).and_then(|r| Some(tf("{} {} wurde installiert.", "{} {} has been installed.", &[r.spec.app_name, &r.release.as_ref()?.display])));
                 match (self.alone(), failed) {
@@ -285,12 +397,23 @@ impl Model {
         }
     }
 
+    /// Stand eines Gastes. Solange sein Fenster offen ist, kann dort gerade ausgetauscht werden.
+    fn read_guest(&mut self, g: usize) {
+        let row = &mut self.guests[g];
+        if row.window {
+            return;
+        }
+        row.stand = row.guest.read(&row.root);
+        let version = row.stand.version.as_deref();
+        row.installed = installed_text(version.filter(|v| !v.is_empty()), None, version.is_some());
+    }
+
     /// Statuszeile nach Prüfung oder Installation; `own` geht vor.
     fn summarize(&mut self, own: Option<String>) {
         let text = own.or_else(|| if self.alone() { self.single_status() } else {
-            let ahead = self.rows.iter().filter(|r| r.view.newer_than_offered).count();
-            let installed = self.rows.iter().filter(|r| r.present).count();
-            summary(self.pending(), ahead, installed, self.rows.iter().any(|r| r.release.is_some()))
+            let ahead = self.rows.iter().map(|r| r.view).chain(self.guests.iter().map(|g| g.view)).filter(|v| v.newer_than_offered).count();
+            let installed = self.rows.iter().filter(|r| r.present).count() + self.guests.iter().filter(|g| g.present()).count();
+            summary(self.pending(), ahead, installed, self.rows.iter().any(|r| r.release.is_some()) || self.guests.iter().any(|g| g.offer.is_some()))
         });
         if let Some(text) = text {
             self.status = text;
@@ -308,7 +431,8 @@ impl Model {
             Action::SwitchLanguage => tf("{} ist in einer anderen Sprache installiert.", "{} is installed in a different language.", &[name]),
             // Etwa weil die Bezugsquelle eine Ausgabe zurückgezogen hat. Kein Fehler, aber kein Update.
             Action::Downgrade => t("Installiert ist neuer als angeboten.", "The installed version is newer than the one offered.").into(),
-            Action::None | Action::Pending => return None,
+            // Die übrigen gibt es nur bei Gästen
+            Action::None | Action::Pending | Action::SetUp | Action::Rearrange | Action::StepBack => return None,
         })
     }
 
@@ -327,6 +451,10 @@ impl Model {
             self.rows[i].view = PENDING;
             self.read_disk(i);
         }
+        for g in 0..self.guests.len() {
+            self.guests[g].run = 0;
+            self.read_guest(g);
+        }
         self.check_new();
     }
 
@@ -339,6 +467,31 @@ impl Model {
             if self.rows[i].run == 0 && self.shows(i) {
                 self.ask(i);
             }
+        }
+        for g in 0..self.guests.len() {
+            // Nach dem Schließen des Fensters gilt ohnehin eine neue Auswahl
+            if self.guests[g].run == 0 && !self.guests[g].window {
+                self.ask_guest(g);
+            }
+        }
+    }
+
+    fn ask_guest(&mut self, g: usize) {
+        self.run += 1;
+        let run = self.run;
+        self.status = t("Suche nach Updates …", "Checking for updates …").into();
+        let row = &mut self.guests[g];
+        (row.run, row.offer, row.note, row.view) = (run, None, None, PENDING);
+        row.available = "…".into();
+        let (guest, root, sink) = (row.guest.clone(), row.root.clone(), self.sink.clone());
+        let started = std::thread::Builder::new().spawn(move || {
+            sink.post(match guest.fetch(&root) {
+                Ok(offer) => Event::GuestOffer(run, g, offer),
+                Err(e) => Event::GuestCheckFailed(run, g, e.0),
+            })
+        });
+        if let Err(e) = started {
+            self.handle(Event::GuestCheckFailed(run, g, e.to_string()));
         }
     }
 
@@ -443,15 +596,18 @@ impl Model {
                 self.rows[i].run = 0;
             }
         }
+        for g in self.guests.iter_mut().filter(|g| g.note.is_some()) {
+            g.run = 0;
+        }
         self.renew_neighbours();
         self.languages_changed(&follow);
     }
 
-    /// Im Einzel-Updater gilt die Wahl über die gemeinsame `PBUject.json` auch für die übrigen Browser. Ohne
+    /// Im Einzel-Updater gilt die Wahl über die gemeinsame `Portaject.json` auch für die übrigen Browser. Ohne
     /// `is_installed`: dort kann gerade ein anderes Fenster installieren.
     fn renew_neighbours(&mut self) {
         let Some(base) = self.rows.first().filter(|_| self.single).and_then(|r| r.root.parent()).map(Path::to_path_buf) else { return };
-        if !base.join("PBUject.json").is_file() {
+        if !base.join("Portaject.json").is_file() {
             return;
         }
         for spec in crate::apps::all().filter(|s| self.rows.iter().all(|r| r.spec.key != s.key)) {
@@ -480,17 +636,51 @@ impl Model {
 
     pub fn update_all(&mut self) {
         let all = (0..self.rows.len()).filter(|&i| self.rows[i].view.needs_update).collect::<Vec<_>>();
-        self.install(&all);
+        let guests = (0..self.guests.len()).filter(|&g| self.guests[g].wants_update()).collect::<Vec<_>>();
+        self.install(&all, &guests);
     }
 
     pub fn install_one(&mut self, i: usize) {
         if self.rows.get(i).is_some_and(|r| r.view.action_enabled) {
-            self.install(&[i]);
+            self.install(&[i], &[]);
         }
     }
 
-    fn install(&mut self, indices: &[usize]) {
-        if self.busy || indices.is_empty() {
+    /// Der rechte Knopf eines Gastes.
+    pub fn guest_action(&mut self, g: usize) {
+        let Some(row) = self.guests.get(g).filter(|r| r.view.action_enabled && !r.window && !self.busy) else { return };
+        match row.view.action {
+            Action::Update => self.install(&[], &[g]),
+            action => self.open_window(g, action == Action::Install),
+        }
+    }
+
+    fn open_window(&mut self, g: usize, choose: bool) {
+        let row = &mut self.guests[g];
+        let opened = row.guest.open(&row.root, choose).and_then(|closed| {
+            let sink = self.sink.clone();
+            std::thread::Builder::new().spawn(move || {
+                closed();
+                sink.post(Event::GuestClosed(g));
+            })?;
+            Ok(())
+        });
+        match opened {
+            Ok(()) => row.window = true,
+            Err(e) => self.notices.push_back(Notice { error: true, text: e.0 }),
+        }
+    }
+
+    pub fn start_guest(&mut self, g: usize, program: Option<Program>) {
+        let Some(row) = self.guests.get(g).filter(|_| !self.busy) else { return };
+        if let Err(e) = row.guest.start(&row.root, program) {
+            let name = program.map_or(row.guest.name(), Program::title);
+            self.notices.push_back(Notice { error: true, text: tf("{} ließ sich nicht starten:\n\n{}", "{} could not be started:\n\n{}", &[name, &e.to_string()]) });
+        }
+    }
+
+    fn install(&mut self, indices: &[usize], guests: &[usize]) {
+        if self.busy || indices.is_empty() && guests.is_empty() {
             return;
         }
         let blocked: Vec<&str> = indices.iter().map(|&i| &self.rows[i]).filter(|r| app_in_use(r.spec, &r.root)).map(|r| r.spec.app_name).collect();
@@ -503,12 +693,23 @@ impl Model {
             self.notices.push_back(Notice { error: false, text });
             return;
         }
+        // Ein laufender Gast hält die anderen nicht auf
+        let (running, guests): (Vec<usize>, Vec<usize>) = guests.iter().partition(|&&g| self.guests[g].guest.in_use(&self.guests[g].root));
+        for g in running {
+            let row = &mut self.guests[g];
+            row.note = Some(t("Läuft noch und wurde ausgelassen", "Still running and was skipped").into());
+            self.notices.push_back(Notice { error: false, text: tf("{} läuft noch.\n\nBitte das Programm vollständig schließen und den Vorgang erneut starten.", "{} is still running.\n\nPlease close it completely and try again.", &[row.guest.name()]) });
+        }
+        let guest_jobs: Vec<GuestJob> = guests.iter().filter_map(|&g| self.guests.get(g).and_then(|r| Some((g, r.guest.clone(), r.root.clone(), r.offer.clone()?)))).collect();
+        if indices.is_empty() && guest_jobs.is_empty() {
+            return;
+        }
         let jobs: Vec<Job> = indices.iter().filter_map(|&i| self.rows.get(i).and_then(|r| Some((i, r.spec, r.root.clone(), r.release.clone()?, self.overrides.of(r.spec.key))))).collect();
         self.busy = true;
         self.progress = Some(0.0);
         let sink = self.sink.clone();
-        if let Err(e) = std::thread::Builder::new().spawn(move || install_worker(sink, jobs)) {
-            self.handle(Event::InstallFailed(indices[0], e.to_string()));
+        if let Err(e) = std::thread::Builder::new().spawn(move || install_worker(sink, jobs, guest_jobs)) {
+            self.notices.push_back(Notice { error: true, text: e.to_string() });
             self.handle(Event::InstallDone);
         }
     }
@@ -523,7 +724,7 @@ impl Model {
     /// Bildschirmfoto: feste Beispieldaten, ohne Netz und ohne Platte. `state`: `laden`, `download`, `aktuell`, `offen`.
     pub fn demo(&mut self, state: &str) {
         if state == "offen" || state == "sprache" {
-            self.set_open("brave,opera,firefox");
+            self.set_open("brave,opera,firefox,libreoffice");
             if self.single {
                 self.open.extend(self.rows.first().map(|r| r.spec.key));
             }
@@ -568,6 +769,19 @@ impl Model {
                 row.release = Some(release);
             }
         }
+        for row in &mut self.guests {
+            let have = if state == "aktuell" { "26.8.4" } else { "26.8.3" };
+            row.stand = guest::Stand { version: Some(have.into()), programs: Program::ALL.into() };
+            row.installed = have.into();
+            row.available = "…".into();
+            if state != "laden" {
+                let release = office::source::Release { version: "26.8.4".into(), preview: false, file: office::download::RemoteFile { url: String::new(), size: 0, sha256: String::new() } };
+                let offer = Offer { release, action: if state == "aktuell" { office::overview::Action::None } else { office::overview::Action::Update }, gone: false, wish: Default::default() };
+                (row.view, row.note) = guest_view(&offer);
+                row.available = offer.release.version.clone();
+                row.offer = Some(offer);
+            }
+        }
         self.status = t("Suche nach Updates …", "Checking for updates …").into();
         self.summarize(None);
         if state == "download" {
@@ -580,12 +794,14 @@ impl Model {
 }
 
 type Job = (usize, &'static AppSpec, PathBuf, Release, Changes);
+type GuestJob = (usize, Arc<dyn Guest>, PathBuf, Offer);
 
 /// Arbeitet die Anwendungen der Reihe nach ab, ein Balken, ein Vorgang.
-fn install_worker(sink: Sink, jobs: Vec<Job>) {
-    let count = jobs.len();
+fn install_worker(sink: Sink, jobs: Vec<Job>, guests: Vec<GuestJob>) {
+    let (apps, count) = (jobs.len(), jobs.len() + guests.len());
+    let prefix = |n: usize| if count > 1 { format!("[{}/{}] ", n + 1, count) } else { String::new() };
     for (n, (i, spec, root, mut release, changes)) in jobs.into_iter().enumerate() {
-        let prefix = if count > 1 { format!("[{}/{}] ", n + 1, count) } else { String::new() };
+        let prefix = prefix(n);
         // Mozilla überschreibt diese Dateien täglich, Prüfsumme und Größe von vorhin gälten nicht mehr
         if spec.source.kind == Kind::MozillaNightly {
             match spec.source.fetch(&changes, release.lang.as_deref().unwrap_or_default()) {
@@ -610,6 +826,17 @@ fn install_worker(sink: Sink, jobs: Vec<Job>) {
             }
             Err(e) => Event::InstallFailed(i, e.0),
         });
+    }
+    for (n, (g, guest, root, offer)) in guests.into_iter().enumerate() {
+        let prefix = prefix(apps + n);
+        let result = guest.update(&root, &offer, &mut |step| {
+            // Die meisten Texte nennen ihn schon
+            let (name, text) = (guest.name(), step.text());
+            sink.post(Event::Status(if text.contains(name) { format!("{prefix}{text}") } else { format!("{prefix}{name}: {text}") }));
+            let (done, total) = step.amount().unwrap_or_default();
+            sink.post(Event::Progress(done, total));
+        });
+        sink.post(result.map_or_else(|e| Event::GuestFailed(g, e.0), |()| Event::GuestUpdated(g)));
     }
     sink.post(Event::InstallDone);
 }
@@ -757,7 +984,7 @@ mod tests {
         assert_eq!(m.status, "1 Anwendung mit verfügbarem Update.");
         m.handle(Event::CheckFailed(1, 1, "kein Netz".into()));
         assert_eq!((m.status.as_str(), m.notices.len()), ("Beta: Versionsprüfung fehlgeschlagen.", 0));
-        m.toggle(0);
+        m.toggle(Line::App(0));
         assert_eq!(m.open_keys(), "brave,edge", "Edge gehört der Übersicht");
     }
 
@@ -787,11 +1014,11 @@ mod tests {
         m.check();
         assert_eq!((m.visible(), asked(&m)), (vec![0, 1, 3], vec![true, true, false, true]));
         let run = m.rows[0].run;
-        m.toggle(0);
+        m.toggle(Line::App(0));
         assert_eq!((m.visible(), asked(&m)), (vec![0, 1, 2, 3], vec![true; 4]));
         assert_eq!(m.rows[0].run, run, "nur das Neue wird abgefragt");
         assert_eq!(m.open_keys(), "brave");
-        m.toggle(0);
+        m.toggle(Line::App(0));
         assert_eq!(m.visible(), [0, 1, 3]);
         m.set_open("edge,gibtsnicht,brave");
         assert_eq!(m.open_keys(), "brave,edge");
@@ -802,7 +1029,7 @@ mod tests {
         let mut m = family("model_channels_busy");
         m.check();
         m.busy = true;
-        m.toggle(0);
+        m.toggle(Line::App(0));
         assert_eq!((m.visible(), m.rows[2].run), (vec![0, 1, 2, 3], 0));
         m.handle(Event::InstallDone);
         assert!(m.rows[2].run > 0);
@@ -868,6 +1095,21 @@ mod tests {
     }
 
     #[test]
+    fn groups_have_one_title_each() {
+        use crate::apps::THUNDERBIRD;
+        let base = testdir("model_groups");
+        let mut m = Model::overview(&base, &[&BRAVE, &BRAVE_BETA, &THUNDERBIRD], || {});
+        let titles = |m: &Model| {
+            let v = m.lines();
+            (0..v.len()).map(|n| m.group_title(&v, n)).collect::<Vec<_>>()
+        };
+        assert_eq!(titles(&m), [Some("Browser Apps"), Some("Mail Apps")]);
+        m.set_open("brave");
+        assert_eq!(titles(&m), [Some("Browser Apps"), None, Some("Mail Apps")]);
+        assert_eq!(titles(&Model::single(&base, &THUNDERBIRD, || {})), [None]);
+    }
+
+    #[test]
     fn only_packages_are_asked_again() {
         let (base, mut m) = with_firefox("model_language");
         let before = runs(&m);
@@ -909,11 +1151,11 @@ mod tests {
         assert!(runs(&m)[0] > before[0] && runs(&m)[1] == before[1]);
     }
 
-    /// Die Sprache in `PBUject.json` gilt für alle Browser, also brauchen auch die übrigen neue Starter.
+    /// Die Sprache in `Portaject.json` gilt für alle Browser, also brauchen auch die übrigen neue Starter.
     #[test]
     fn single_renews_the_starters_of_all() {
         let (base, _) = with_firefox("model_language_single");
-        std::fs::write(base.join("PBUject.json"), "{}").unwrap();
+        std::fs::write(base.join("Portaject.json"), "{}").unwrap();
         let mut m = Model::single(&crate::apps::FIREFOX.app_dir(&base), &crate::apps::FIREFOX, || {});
         m.ui_language_changed();
         assert_eq!(std::fs::read(BRAVE.app_dir(&base).join("Brave Beta Portable.exe")).unwrap(), b"neu");
@@ -965,5 +1207,265 @@ mod tests {
         m.handle(Event::InstallDone);
         assert_eq!(m.notices, [Notice { error: false, text: "Starter gesperrt".into() }]);
         assert_eq!(m.rows[0].view.light, Light::Current);
+    }
+
+    // -- Gäste
+
+    use crate::error::{PortableError, Result};
+    use crate::ui::guest::{Closed, Stand};
+    use office::overview::Action as Todo;
+    use std::sync::Mutex;
+
+    /// Gestellter Gast: schreibt mit, was von ihm verlangt wird.
+    #[derive(Default)]
+    struct Fake {
+        version: Mutex<Option<&'static str>>,
+        todo: Mutex<Option<Todo>>,
+        running: bool,
+        broken: bool,
+        no_window: bool,
+        log: Mutex<Vec<String>>,
+    }
+
+    fn guest_offer(action: Todo) -> Offer {
+        let release = office::source::Release { version: "26.8.4".into(), preview: false, file: office::download::RemoteFile { url: String::new(), size: 0, sha256: String::new() } };
+        Offer { release, action, gone: false, wish: Default::default() }
+    }
+
+    impl Fake {
+        fn new(version: Option<&'static str>, todo: Todo) -> Fake {
+            Fake { version: Mutex::new(version), todo: Mutex::new(Some(todo)), ..Default::default() }
+        }
+
+        fn say(&self, text: impl Into<String>) {
+            self.log.lock().unwrap().push(text.into());
+        }
+
+        /// Was seit dem letzten Mal passiert ist.
+        fn log(&self) -> Vec<String> {
+            std::mem::take(&mut *self.log.lock().unwrap())
+        }
+    }
+
+    impl Guest for Fake {
+        fn key(&self) -> &'static str {
+            "libreoffice"
+        }
+        fn name(&self) -> &'static str {
+            "LibreOffice"
+        }
+        fn category(&self) -> Category {
+            Category::Office
+        }
+        fn dir(&self) -> &'static str {
+            "LibreOffice"
+        }
+        fn begin(&self, _: &Path) {}
+        fn read(&self, _: &Path) -> Stand {
+            let version = self.version.lock().unwrap().map(String::from);
+            Stand { programs: if version.is_some() { vec![Program::Writer, Program::Calc] } else { Vec::new() }, version }
+        }
+        fn in_use(&self, _: &Path) -> bool {
+            self.running
+        }
+        fn fetch(&self, _: &Path) -> Result<Offer> {
+            self.say("fetch");
+            self.todo.lock().unwrap().map(guest_offer).ok_or_else(|| PortableError("kein Netz".into()))
+        }
+        fn update(&self, _: &Path, offer: &Offer, on_step: &mut dyn FnMut(office::install::Step)) -> Result<()> {
+            self.say("update");
+            on_step(office::install::Step::Downloading(5, 10));
+            if self.broken {
+                return Err(PortableError("Platte voll".into()));
+            }
+            assert_eq!(offer.release.version, "26.8.4");
+            *self.version.lock().unwrap() = Some("26.8.4");
+            *self.todo.lock().unwrap() = Some(Todo::None);
+            Ok(())
+        }
+        fn start(&self, _: &Path, program: Option<Program>) -> std::io::Result<()> {
+            self.say(format!("start {}", program.map_or("alles", Program::title)));
+            Ok(())
+        }
+        fn open(&self, _: &Path, choose: bool) -> Result<Closed> {
+            if self.no_window {
+                return Err(PortableError("fehlt".into()));
+            }
+            self.say(format!("open {choose}"));
+            Ok(Box::new(|| {}))
+        }
+    }
+
+    /// Wartet, bis die Arbeitsthreads genau dieses Ergebnis geliefert haben.
+    fn until(m: &mut Model, done: impl Fn(&Model) -> bool) {
+        while !done(m) {
+            let e = m.rx.recv_timeout(std::time::Duration::from_secs(10)).expect("es kommt nichts mehr");
+            m.handle(e);
+        }
+    }
+
+    /// Übersicht ohne Browser, einmal geprüft.
+    fn with_guest(name: &str, fake: Fake) -> (Model, Arc<Fake>) {
+        let (base, fake) = (testdir(name), Arc::new(fake));
+        let mut m = Model::overview(&base, &[], || {});
+        m.add_guests(&base, vec![fake.clone()]);
+        m.check();
+        until(&mut m, |m| m.guests[0].view.action != Action::Pending);
+        assert_eq!(fake.log(), ["fetch"]);
+        (m, fake)
+    }
+
+    #[test]
+    fn guests_follow_the_apps() {
+        use crate::apps::THUNDERBIRD;
+        let base = testdir("model_guest_order");
+        let mut m = Model::overview(&base, &[&BRAVE, &THUNDERBIRD], || {});
+        m.add_guests(&base, vec![Arc::new(Fake::new(Some("26.8.3"), Todo::Update))]);
+        m.read_guest(0);
+        let lines = m.lines();
+        assert_eq!(lines, [Line::App(0), Line::App(1), Line::Guest(0)]);
+        let titles = |m: &Model| (0..m.lines().len()).map(|n| m.group_title(&m.lines(), n)).collect::<Vec<_>>();
+        assert_eq!(titles(&m), [Some("Browser Apps"), Some("Mail Apps"), Some("Office Apps")]);
+        m.set_open("libreoffice");
+        assert_eq!(titles(&m), [Some("Browser Apps"), Some("Mail Apps"), Some("Office Apps"), None, None]);
+    }
+
+    #[test]
+    fn parts_unfold() {
+        let (mut m, fake) = with_guest("model_guest_parts", Fake::new(Some("26.8.4"), Todo::None));
+        assert_eq!(m.lines(), [Line::Guest(0)]);
+        m.toggle(Line::Guest(0));
+        assert_eq!((m.lines(), m.open_keys()), (vec![Line::Guest(0), Line::Part(0, Program::Writer), Line::Part(0, Program::Calc)], "libreoffice".into()));
+        m.start_guest(0, None);
+        m.start_guest(0, Some(Program::Calc));
+        assert_eq!(fake.log(), ["start alles", "start Calc"]);
+        // Ein Einzel-Updater kennt den Gast nicht, darf ihn aber nicht zuklappen
+        let mut single = Model::single(&testdir("model_guest_single").join("Brave"), &BRAVE, || {});
+        single.set_open("libreoffice");
+        assert_eq!((single.open_keys().as_str(), single.lines().len()), ("libreoffice", 1));
+    }
+
+    #[test]
+    fn buttons_of_a_guest() {
+        let cases = [
+            (None, Todo::Install, Light::Missing, "Installieren", "open true"),
+            (Some("26.8.3"), Todo::Update, Light::Outdated, "Aktualisieren", "update"),
+            (Some("26.8.4"), Todo::Rearrange, Light::Changed, "Neu einrichten", "open false"),
+            (Some("26.8.4"), Todo::Help, Light::Changed, "Einrichten", "open false"),
+            (Some("27.2.0"), Todo::StepBack, Light::Unknown, "Zurückgehen", "open false"),
+            (Some("26.8.4"), Todo::None, Light::Current, "Einrichten", "open false"),
+        ];
+        for (n, (have, todo, light, label, does)) in cases.into_iter().enumerate() {
+            let (mut m, fake) = with_guest(&format!("model_guest_button{n}"), Fake::new(have, todo));
+            let view = m.guests[0].view;
+            assert_eq!((view.light, view.action.text(), view.action_enabled), (light, label, true));
+            m.guest_action(0);
+            until(&mut m, |m| !m.busy && !m.guests[0].window && m.guests[0].offer.is_some());
+            assert_eq!(fake.log(), [does, "fetch"], "{label}: danach neu gefragt");
+        }
+        // Ohne Netz bleibt das Fenster erreichbar, dort steht die Downloadquelle
+        let (mut m, fake) = with_guest("model_guest_offline", Fake { version: Mutex::new(Some("26.8.3")), ..Default::default() });
+        assert_eq!((m.guests[0].view.light, m.guests[0].note.as_deref(), m.notices.len()), (Light::Failed, Some("kein Netz"), 0));
+        assert_eq!(m.status, "LibreOffice: Versionsprüfung fehlgeschlagen.");
+        m.guest_action(0);
+        assert_eq!(fake.log(), ["open false"]);
+    }
+
+    #[test]
+    fn a_gone_branch_needs_a_decision() {
+        for action in [Todo::Update, Todo::StepBack, Todo::None] {
+            let (view, note) = guest_view(&Offer { gone: true, ..guest_offer(action) });
+            assert_eq!((view.action, view.needs_update), (Action::SetUp, false));
+            assert!(note.unwrap().contains("Zweig"));
+        }
+        assert_eq!(guest_view(&Offer { gone: true, ..guest_offer(Todo::Install) }).0.action, Action::Install);
+    }
+
+    #[test]
+    fn an_open_window_is_left_alone() {
+        let (mut m, fake) = with_guest("model_guest_window", Fake::new(Some("26.8.3"), Todo::Update));
+        m.guests[0].window = true;
+        *fake.version.lock().unwrap() = None;
+        assert_eq!(m.pending(), 0);
+        m.check();
+        m.update_all();
+        m.guest_action(0);
+        assert_eq!((m.guests[0].installed.as_str(), fake.log().len()), ("26.8.3", 0), "dort wird vielleicht gerade ausgetauscht");
+        m.handle(Event::GuestClosed(0));
+        assert_eq!((m.guests[0].installed.as_str(), m.guests[0].view.action), ("—", Action::Pending));
+    }
+
+    #[test]
+    fn a_missing_window_is_said() {
+        let (mut m, _) = with_guest("model_guest_exe", Fake { no_window: true, ..Fake::new(None, Todo::Install) });
+        m.guest_action(0);
+        assert_eq!((m.notices.len(), m.guests[0].window), (1, false));
+        // Die echte Meldung nennt Ordner und Datei
+        let root = testdir("model_guest_exe").join("LibreOffice");
+        let text = guest::LibreOffice.open(&root, true).err().unwrap().0;
+        assert!(text.contains("Portable LibreOffice Updater.exe") && text.contains("Ordner LibreOffice"), "{text}");
+        // Lässt sie sich nicht starten, auch
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("Portable LibreOffice Updater.exe"), "kein Programm").unwrap();
+        let text = guest::LibreOffice.open(&root, true).err().unwrap().0;
+        assert!(text.contains("Portable LibreOffice Updater.exe ließ sich nicht öffnen"), "{text}");
+    }
+
+    #[test]
+    fn update_all_leaves_missing_guests_alone() {
+        let (mut m, fake) = with_guest("model_guest_missing", Fake::new(None, Todo::Install));
+        assert_eq!((m.pending(), m.status.as_str()), (0, "Noch keine Anwendung installiert."));
+        m.update_all();
+        assert!(!m.busy && fake.log().is_empty());
+    }
+
+    /// Edge ist veraltet, sein Download scheitert sofort: es geht nur darum, dass beide drankommen.
+    fn edge_and_guest(name: &str, fake: Fake) -> (Model, Arc<Fake>) {
+        let (base, fake) = (testdir(name), Arc::new(fake));
+        put(&EDGE, &EDGE.app_dir(&base), "1.0");
+        let mut m = Model::overview(&base, &[&EDGE], || {});
+        m.add_guests(&base, vec![fake.clone()]);
+        asked_once(&mut m);
+        m.guests[0].run = 2;
+        m.handle(Event::Release(1, 0, release("2.0")));
+        m.handle(Event::GuestOffer(2, 0, guest_offer(Todo::Update)));
+        assert_eq!((m.pending(), m.status.as_str()), (2, "2 Anwendungen mit verfügbarem Update."));
+        (m, fake)
+    }
+
+    #[test]
+    fn a_running_guest_is_skipped() {
+        let (mut m, fake) = edge_and_guest("model_guest_running", Fake { running: true, ..Fake::new(Some("26.8.3"), Todo::Update) });
+        m.update_all();
+        assert!(m.busy, "Edge läuft trotzdem durch");
+        assert!(m.notices[0].text.contains("LibreOffice läuft noch") && m.guests[0].note.as_deref().unwrap().contains("ausgelassen"));
+        until(&mut m, |m| !m.busy);
+        assert!(fake.log().is_empty() && m.notices[1].text.contains("Edge"));
+        // Allein angeklickt fängt erst gar nichts an
+        m.guest_action(0);
+        assert!(!m.busy && fake.log().is_empty());
+    }
+
+    #[test]
+    fn a_failed_guest_says_so() {
+        let (mut m, fake) = edge_and_guest("model_guest_broken", Fake { broken: true, ..Fake::new(Some("26.8.3"), Todo::Update) });
+        m.update_all();
+        until(&mut m, |m| m.status.contains("LibreOffice"));
+        assert!(m.status.starts_with("[2/2] ") && m.status.matches("LibreOffice").count() == 1, "{}", m.status);
+        until(&mut m, |m| !m.busy);
+        until(&mut m, |m| m.guests[0].offer.is_some());
+        assert_eq!((fake.log(), m.notices.len()), (vec!["update".to_string(), "fetch".into()], 2), "danach neu gefragt");
+        assert_eq!(m.notices[1].text, "LibreOffice:\n\nPlatte voll");
+        assert_eq!((m.guests[0].view.action, m.guests[0].installed.as_str()), (Action::Update, "26.8.3"), "noch einmal versuchen geht");
+    }
+
+    #[test]
+    fn old_guest_results_are_dropped() {
+        let (mut m, _) = with_guest("model_guest_run", Fake::new(Some("26.8.4"), Todo::None));
+        let run = m.guests[0].run;
+        m.guests[0].run = run + 1;
+        m.handle(Event::GuestOffer(run, 0, guest_offer(Todo::Update)));
+        m.handle(Event::GuestCheckFailed(run, 0, "x".into()));
+        assert_eq!(m.guests[0].view.light, Light::Current);
     }
 }
