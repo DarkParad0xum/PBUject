@@ -163,7 +163,7 @@ pub fn pick_full_package(files: &Value, version: &str) -> Result<Release> {
         display: version.to_string(),
         filename: if file_id.is_empty() { format!("MicrosoftEdge_X64_{version}.exe") } else { file_id },
         size: full.get("SizeInBytes").and_then(Value::as_u64).unwrap_or(0),
-        sha256,
+        checksum: sha256,
         urls,
         lang: None,
     })
@@ -229,7 +229,7 @@ mod tests {
         ]);
         let r = pick_full_package(&files, "151.0.4129.59").unwrap();
         assert_eq!(r.filename, "MicrosoftEdge_X64_151.0.4129.59.exe");
-        assert_eq!(r.sha256, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
+        assert_eq!(r.checksum, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
         assert_eq!(r.size, 123);
         assert_eq!(r.build, "151.0.4129.59");
         assert_eq!(r.urls, ["https://x/y.exe", "http://x/y.exe"]);
@@ -240,7 +240,7 @@ mod tests {
         let files = json!([{"Url": "https://x/y.exe", "FileId": "microsoftedge_x64_1.2.3.4.exe"}]);
         let r = pick_full_package(&files, "1.2.3.4").unwrap();
         assert_eq!(r.urls, ["https://x/y.exe"]);
-        assert_eq!(r.sha256, "");
+        assert_eq!(r.checksum, "");
         assert_eq!(r.filename, "microsoftedge_x64_1.2.3.4.exe");
 
         let e = pick_full_package(&files, "9.9.9.9").unwrap_err().0;
@@ -264,10 +264,10 @@ mod tests {
         let e = pick_full_package(&kaputt, "1").unwrap_err();
         assert_eq!(e.0, "Die Edge-Updateschnittstelle nennt eine ungültige SHA-256-Prüfsumme.");
         let ohne = json!([{"Url": "https://x/y.exe", "FileId": "MicrosoftEdge_X64_1.exe"}]);
-        assert_eq!(pick_full_package(&ohne, "1").unwrap().sha256, "");
+        assert_eq!(pick_full_package(&ohne, "1").unwrap().checksum, "");
         let leer = json!([{"Url": "https://x/y.exe", "FileId": "MicrosoftEdge_X64_1.exe",
                            "Hashes": {"Sha256": ""}}]);
-        assert_eq!(pick_full_package(&leer, "1").unwrap().sha256, "");
+        assert_eq!(pick_full_package(&leer, "1").unwrap().checksum, "");
     }
 
     #[test]
@@ -277,8 +277,8 @@ mod tests {
         let version = pick_version(&enterprise, "Stable").unwrap();
         let r = pick_full_package(&files, &version).unwrap();
         assert_eq!(r.build, version);
-        assert_eq!(r.sha256.len(), 64);
-        assert!(r.sha256.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_eq!(r.checksum.len(), 64);
+        assert!(r.checksum.chars().all(|c| c.is_ascii_hexdigit()));
         assert!(r.urls[0].starts_with("https://"));
         assert!(r.size > 0);
     }

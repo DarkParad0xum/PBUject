@@ -11,6 +11,8 @@ pub mod mozilla;
 pub mod nightly;
 pub mod omaha;
 pub mod opera;
+pub mod vivaldi;
+pub mod waterfox;
 
 pub use fields::*;
 
@@ -24,14 +26,20 @@ use frameject::i18n::{t, tf};
 /// ein Hash, den der Downloader nie bestätigen könnte, oder Müll wie eine
 /// HTML-Fehlerseite, und darf nicht stillschweigend als "kein Hash" gelten.
 pub fn normalize_sha256(text: &str) -> Result<String> {
+    normalize(text, 64).ok_or_else(|| PortableError(t("Die Quelle nennt eine ungültige SHA-256-Prüfsumme.", "The source gives an invalid SHA-256 checksum.").into()))
+}
+
+/// Dasselbe für SHA-512.
+pub fn normalize_sha512(text: &str) -> Result<String> {
+    normalize(text, 128).ok_or_else(|| PortableError(t("Die Quelle nennt eine ungültige SHA-512-Prüfsumme.", "The source gives an invalid SHA-512 checksum.").into()))
+}
+
+fn normalize(text: &str, digits: usize) -> Option<String> {
     let sum = text.trim();
     if sum.is_empty() {
-        return Ok(String::new());
+        return Some(String::new());
     }
-    if sum.len() == 64 && sum.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Ok(sum.to_ascii_lowercase());
-    }
-    Err(PortableError(t("Die Quelle nennt eine ungültige SHA-256-Prüfsumme.", "The source gives an invalid SHA-256 checksum.").into()))
+    (sum.len() == digits && sum.bytes().all(|b| b.is_ascii_hexdigit())).then(|| sum.to_ascii_lowercase())
 }
 
 /// Der Hersteller bietet diese Ausgabe nicht in der gewünschten Sprache an.
@@ -54,5 +62,7 @@ mod tests {
         assert!(normalize_sha256(&"g".repeat(64)).is_err());
         assert!(normalize_sha256("<html><body>403 Forbidden</body></html>").is_err());
         assert!(normalize_sha256(&format!("{upper} *datei.exe")).is_err());
+        assert_eq!(normalize_sha512(&upper.repeat(2)).unwrap().len(), 128);
+        assert!(normalize_sha512(upper).is_err() && normalize_sha256(&upper.repeat(2)).is_err(), "nie das eine für das andere");
     }
 }

@@ -19,7 +19,7 @@ pub fn fetch_release(list: &str, suffix: &str) -> Result<Release> {
     let url = &release.urls[0];
     release.size = head(url, &req)?.content_length.unwrap_or(0);
     let sum = read_all(get(&format!("{url}.sha256sum"), &req)?)?;
-    release.sha256 = normalize_sha256(first_word(&String::from_utf8_lossy(&sum)))?;
+    release.checksum = normalize_sha256(first_word(&String::from_utf8_lossy(&sum)))?;
     Ok(release)
 }
 

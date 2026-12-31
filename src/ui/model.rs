@@ -13,7 +13,7 @@ use crate::folders::{self, Folders};
 use crate::install::{install_release, renew_starters};
 use crate::launch::launch;
 use crate::language;
-use crate::sources::{language_before, Changes, Kind, Overrides};
+use crate::sources::{language_before, Changes, Overrides};
 use crate::apps::Category;
 use crate::spec::{AppSpec, Release};
 use crate::state::{app_in_use, foreign_install, installed_language, installed_release, is_installed};
@@ -739,6 +739,11 @@ impl Model {
                 "chromium" => ("159.0.8154.112-1.1", "159.0.8154.112-1.1"),
                 "iron" => ("", "159.0.8350.0"),
                 "librewolf" => ("162.0.1-1", "162.0.1-1"),
+                "vivaldi" => ("8.3.4191.69", "8.3.4191.69"),
+                "vivaldi-snapshot" => ("", "8.4.4255.6"),
+                "waterfox" => ("", "6.7.11"),
+                "zen" => ("1.27.1b", "1.28b"),
+                "zen-twilight" => ("", "1.29t (30.12. 00:16)"),
                 "edge" => ("158.0.4370.45", "159.0.4402.78"),
                 "edge-beta" => ("160.0.4443.35", "160.0.4443.35"),
                 "edge-dev" => ("", "161.0.4465.0"),
@@ -754,7 +759,7 @@ impl Model {
                 _ => ("", "—"),
             };
             let have = if state == "aktuell" { offer } else { have };
-            let release = Release { build: offer.into(), display: offer.into(), filename: String::new(), size: 0, sha256: String::new(), urls: Vec::new(), lang: Some("en-US".into()) };
+            let release = Release { build: offer.into(), display: offer.into(), filename: String::new(), size: 0, checksum: String::new(), urls: Vec::new(), lang: Some("en-US".into()) };
             row.present = !have.is_empty();
             row.build = row.present.then(|| have.to_string());
             row.installed = installed_text(row.build.as_deref(), None, row.present);
@@ -802,8 +807,7 @@ fn install_worker(sink: Sink, jobs: Vec<Job>, guests: Vec<GuestJob>) {
     let prefix = |n: usize| if count > 1 { format!("[{}/{}] ", n + 1, count) } else { String::new() };
     for (n, (i, spec, root, mut release, changes)) in jobs.into_iter().enumerate() {
         let prefix = prefix(n);
-        // Mozilla überschreibt diese Dateien täglich, Prüfsumme und Größe von vorhin gälten nicht mehr
-        if spec.source.kind == Kind::MozillaNightly {
+        if spec.source.kind.overwritten() {
             match spec.source.fetch(&changes, release.lang.as_deref().unwrap_or_default()) {
                 Ok(fresh) => release = fresh,
                 Err(e) => {
@@ -849,7 +853,7 @@ mod tests {
     use crate::testutil::testdir;
 
     fn release(build: &str) -> Release {
-        Release { build: build.into(), display: build.into(), filename: String::new(), size: 0, sha256: String::new(), urls: Vec::new(), lang: None }
+        Release { build: build.into(), display: build.into(), filename: String::new(), size: 0, checksum: String::new(), urls: Vec::new(), lang: None }
     }
 
     /// Installation vortäuschen: Programmdatei und gemerkter Stand.

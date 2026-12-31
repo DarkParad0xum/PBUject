@@ -1,0 +1,3 @@
+#define PU_ICON "../icons/zen.ico"
+#define PU_DESC "Zen Portable"
+#include "common.rc"

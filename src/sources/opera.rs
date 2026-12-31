@@ -93,7 +93,7 @@ fn release_from_listing(dir: &str, file: &str) -> Result<Release> {
         display: version.clone(),
         filename,
         size: content_length(&url)?,
-        sha256,
+        checksum: sha256,
         urls: vec![url],
         lang: None,
     })
@@ -170,7 +170,7 @@ fn parse_autoupdate(data: &Value, file: &str) -> Result<Release> {
         display: version.to_string(),
         filename: filename.to_string(),
         size: data.get("installer_size").and_then(Value::as_u64).unwrap_or(0),
-        sha256: normalize_sha256(text("installer_checksum"))?,
+        checksum: normalize_sha256(text("installer_checksum"))?,
         urls: vec![url.to_string()],
         lang: None,
     })
@@ -243,13 +243,13 @@ mod tests {
         assert_eq!(parse_sha256sum("").unwrap(), "");
 
         let mut data = json!({"installer": "https://x", "installer_filename": "Opera_1.2.3.4_A.exe"});
-        assert_eq!(parse_autoupdate(&data, FILE).unwrap().sha256, "");
+        assert_eq!(parse_autoupdate(&data, FILE).unwrap().checksum, "");
         data["installer_checksum"] = json!("");
-        assert_eq!(parse_autoupdate(&data, FILE).unwrap().sha256, "");
+        assert_eq!(parse_autoupdate(&data, FILE).unwrap().checksum, "");
         data["installer_checksum"] = json!("abc123");
         assert!(parse_autoupdate(&data, FILE).is_err());
         data["installer_checksum"] = json!(sha.to_uppercase());
-        assert_eq!(parse_autoupdate(&data, FILE).unwrap().sha256, sha);
+        assert_eq!(parse_autoupdate(&data, FILE).unwrap().checksum, sha);
     }
 
     #[test]
@@ -280,7 +280,7 @@ mod tests {
         assert_eq!(r.filename, format!("Opera_{}_Autoupdate_x64.exe", r.build));
         assert_eq!(r.display, r.build);
         assert!(r.size > 1_000_000);
-        assert_eq!(r.sha256.len(), 64);
+        assert_eq!(r.checksum.len(), 64);
         assert!(r.urls[0].starts_with("https://"));
     }
 

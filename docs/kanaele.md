@@ -16,12 +16,15 @@ sind die Kennungen und Adressen. Die x86-Kennungen stammen aus einer Aufstellung
 | Iron | (nur ein Kanal) | |
 | Edge | Beta, Dev, Canary | |
 | Opera | Developer, GX | Beta |
+| Vivaldi | Snapshot | |
 | Firefox | Beta, Developer Edition, ESR, Nightly | |
 | LibreWolf | (nur ein Kanal) | |
+| Waterfox | (nur ein Kanal) | |
+| Zen | Twilight | |
 | Thunderbird | Beta, ESR, Daily | |
 
-Alle lebenden Kanäle außer Iron liefern eine SHA-256-Prüfsumme. Bei Iron tritt die
-digitale Signatur an ihre Stelle.
+Alle lebenden Kanäle außer Iron und Vivaldi liefern eine Prüfsumme, SHA-256 oder bei Waterfox SHA-512. Bei Iron und Vivaldi
+tritt die digitale Signatur an ihre Stelle.
 
 "Tot" heißt: Der Server antwortet, liefert aber eine Version, die seit Monaten
 stillsteht und viele Hauptversionen hinter Stable liegt. Ein Einbau ergäbe keinen
@@ -190,6 +193,19 @@ Fassungen). Nach der Installation wird `opera_gx_splash.exe` entfernt.
 
 ---
 
+## Vivaldi
+
+Live geprüft am 31.12.2026. `GET https://update.vivaldi.com/update/1.0/public/appcast.x64.xml`, Snapshot unter
+`https://update.vivaldi.com/update/1.0/win/appcast.x64.xml`. Trotz des Namens liefert `win` den Snapshot. Das volle Paket ist das `enclosure`
+ohne `sparkle:deltaFrom`.
+
+- **Prüfung:** Der Appcast nennt keine Prüfsumme. Die Archivseite nennt SHA-256, führte aber nur ältere Versionen (oben stand 8.3.4191.64, aktuell war
+  8.3.4191.69). Geprüft wird deshalb der Installer selbst: gültig signiert von `Vivaldi Technologies AS`, vor dem Entpacken, danach jede exe und dll.
+- **Entpacken:** Im Installer liegt `vivaldi.7z`, darin `Vivaldi-bin`. `update_notifier.exe` ist das Selbst-Update und kommt weg.
+- Vivaldi legt `HKCU\Software\Vivaldi` und eine leere `.vivaldi_reporting_data` im Benutzerordner an, auch im eigenen Standalone-Modus (`stp.viv`).
+
+---
+
 ## Mozilla Firefox
 
 `GET https://download.mozilla.org/?product=<produkt>&os=win64&lang=<code>` leitet
@@ -236,6 +252,22 @@ LibreWolf liefert `distribution/policies.json` mit (uBlock, Telemetrie aus, Selb
 
 ---
 
+## Waterfox
+
+Live geprüft am 31.12.2026. Versionen aus `GET https://api.github.com/repos/BrowserWorks/waterfox/releases?per_page=10`, dort hängen keine Dateien. Das
+Paket liegt unter `https://cdn.waterfox.com/waterfox/releases/<v>/WINNT_x86_64/Waterfox%20Setup%20<v>.exe`, daneben `.sha512`. Fehlt es noch (403 oder
+404), gilt die Version davor, höchstens drei werden versucht. Vorabversionen gab es zuletzt als `G6.0b5`, sie zählen nicht.
+
+---
+
+## Zen
+
+Live geprüft am 31.12.2026. GitHub-Releases von `zen-browser/desktop`, Datei `zen.installer.exe`, SHA-256 im Feld `digest`. **Twilight** ist das feste
+Release `twilight-1`, dessen Dateien ausgetauscht werden. Die Version steht nur im Titel (`Twilight build - 1.29t (…)`), zur Kennung gehört deshalb
+`updated_at` der Datei. Zen fragt beim ersten Start über Windows, ob es an die Taskleiste soll.
+
+---
+
 ## Mozilla Thunderbird
 
 Gleicher Weg wie Firefox. **Großschreibung beachten:** `Thunderbird-latest` und
@@ -260,9 +292,12 @@ Prüfsummen unter `https://ftp.mozilla.org/pub/thunderbird/releases/<version>/SH
 
 ## Sprache der Chromium-Familie
 
-Brave, Chrome, Chromium, Ungoogled Chromium, Iron, Edge und Opera bringen alle Sprachen in einem Paket mit und nehmen
+Brave, Chrome, Chromium, Ungoogled Chromium, Iron, Edge, Opera und Vivaldi (gemessen am 31.12.2026) bringen alle Sprachen in einem Paket mit und nehmen
 `--lang=<code>` beim Start an, in allen Kanälen gemessen am 26.12.2026. Der Parameter wirkt nur für diesen Start, ohne ihn gilt
 die Sprache von Windows. Vorhandene Sprachen sind die `.pak` in `locales` oder `Locales`, bei Opera in `localization`.
+
+**Waterfox und Zen** bringen ebenfalls alle Sprachen mit (Waterfox die von Firefox und weitere, Zen 41), starten aber ohne Vorgabe englisch. Sie
+bekommen die Sprache als `RequestedLocales` in `distribution/policies.json`, geschrieben vor jedem Start.
 
 ---
 

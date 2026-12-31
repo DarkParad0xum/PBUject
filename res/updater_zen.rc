@@ -1,0 +1,3 @@
+#define PU_ICON "../icons/updater.ico"
+#define PU_DESC "Portable Zen Updater"
+#include "common.rc"

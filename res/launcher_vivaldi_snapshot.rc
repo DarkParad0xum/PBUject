@@ -1,0 +1,3 @@
+#define PU_ICON "../icons/vivaldi-snapshot.ico"
+#define PU_DESC "Vivaldi Snapshot Portable"
+#include "common.rc"

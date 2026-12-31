@@ -1,0 +1,3 @@
+#define PU_ICON "../icons/waterfox.ico"
+#define PU_DESC "Waterfox Portable"
+#include "common.rc"

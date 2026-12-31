@@ -62,7 +62,7 @@ fn find_sha256(checksums: &str, filename: &str) -> Result<String> {
 fn build(filename: String, version: &str, last_modified: &str, size: u64, checksums: &str, url: String) -> Result<Release> {
     let (id, day) = stamp(last_modified).ok_or_else(|| PortableError(tf("Zu {} fehlt das Datum.", "The date for {} is missing.", &[&filename])))?;
     let sha256 = find_sha256(checksums, &filename)?;
-    Ok(Release { build: format!("{version}-{id}"), display: format!("{version} ({day})"), filename, size, sha256, urls: vec![url], lang: None })
+    Ok(Release { build: format!("{version}-{id}"), display: format!("{version} ({day})"), filename, size, checksum: sha256, urls: vec![url], lang: None })
 }
 
 pub fn fetch_release(dir: &str, lang: &str) -> Result<Release> {
@@ -114,7 +114,7 @@ mod tests {
         let sums = format!("aa sha512 9 {NAME}\n{HASH} sha256 99694968 {NAME}\nbb sha256 1 anders.exe\n");
         let release = |date: &str| build(NAME.into(), "164.0a1", date, 5, &sums, "https://x".into());
         let r = release("Sat, 26 Dec 2026 00:29:58 GMT").unwrap();
-        assert_eq!((r.build.as_str(), r.display.as_str(), r.sha256.as_str()), ("164.0a1-20261226002958", "164.0a1 (26.12. 00:29)", HASH));
+        assert_eq!((r.build.as_str(), r.display.as_str(), r.checksum.as_str()), ("164.0a1-20261226002958", "164.0a1 (26.12. 00:29)", HASH));
         let next = release("Sun, 27 Dec 2026 00:12:01 GMT").unwrap();
         assert_eq!(compare_versions(&r.build, &next.build), Verdict::Older);
         assert_eq!(compare_versions(&next.build, "165.0a1-20260101000000"), Verdict::Older);
@@ -122,6 +122,6 @@ mod tests {
             assert!(release(bad).is_err(), "{bad}");
         }
         let none = build(NAME.into(), "1.0a1", "Sat, 26 Dec 2026 00:29:58 GMT", 5, "<html>", "https://x".into()).unwrap();
-        assert_eq!(none.sha256, "", "Source::fetch lehnt das ab");
+        assert_eq!(none.checksum, "", "Source::fetch lehnt das ab");
     }
 }

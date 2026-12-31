@@ -46,8 +46,11 @@ $apps = @(
     @{ Bin = 'launcher_iron';        Dir = 'Iron';        Exe = 'Iron Portable.exe';        Icon = 'chrome.exe' },
     @{ Bin = 'launcher_edge';        Dir = 'Edge';        Exe = 'Edge Portable.exe';        Icon = 'msedge.exe' },
     @{ Bin = 'launcher_opera';       Dir = 'Opera';       Exe = 'Opera Portable.exe';       Icon = 'opera.exe' },
+    @{ Bin = 'launcher_vivaldi';     Dir = 'Vivaldi';     Exe = 'Vivaldi Portable.exe';     Icon = 'vivaldi.exe' },
     @{ Bin = 'launcher_firefox';     Dir = 'Firefox';     Exe = 'Firefox Portable.exe';     Icon = 'firefox.exe' },
     @{ Bin = 'launcher_librewolf';   Dir = 'LibreWolf';   Exe = 'LibreWolf Portable.exe';   Icon = 'librewolf.exe' },
+    @{ Bin = 'launcher_waterfox';    Dir = 'Waterfox';    Exe = 'Waterfox Portable.exe';    Icon = 'waterfox.exe' },
+    @{ Bin = 'launcher_zen';         Dir = 'Zen';         Exe = 'Zen Portable.exe';         Icon = 'zen.exe' },
     @{ Bin = 'launcher_thunderbird'; Dir = 'Thunderbird'; Exe = 'Thunderbird Portable.exe'; Icon = 'thunderbird.exe' }
 )
 $extra = @(
@@ -59,8 +62,11 @@ $extra = @(
     @{ Bin = 'updater_iron';        Dir = 'Iron';        Exe = 'Portable Iron Updater.exe' },
     @{ Bin = 'updater_edge';        Dir = 'Edge';        Exe = 'Portable Edge Updater.exe' },
     @{ Bin = 'updater_opera';       Dir = 'Opera';       Exe = 'Portable Opera Updater.exe' },
+    @{ Bin = 'updater_vivaldi';     Dir = 'Vivaldi';     Exe = 'Portable Vivaldi Updater.exe' },
     @{ Bin = 'updater_firefox';     Dir = 'Firefox';     Exe = 'Portable Firefox Updater.exe' },
     @{ Bin = 'updater_librewolf';   Dir = 'LibreWolf';   Exe = 'Portable LibreWolf Updater.exe' },
+    @{ Bin = 'updater_waterfox';    Dir = 'Waterfox';    Exe = 'Portable Waterfox Updater.exe' },
+    @{ Bin = 'updater_zen';         Dir = 'Zen';         Exe = 'Portable Zen Updater.exe' },
     @{ Bin = 'updater_thunderbird'; Dir = 'Thunderbird'; Exe = 'Portable Thunderbird Updater.exe' },
     # Hat keinen Starter: swriter.exe und die anderen finden ihr Profil selbst
     @{ Bin = 'updater_libreoffice'; Dir = 'LibreOffice'; Exe = 'Portable LibreOffice Updater.exe'; Icon = 'program\soffice.exe' }
@@ -78,6 +84,8 @@ $starter = @(
     @{ Bin = 'launcher_edge_canary';        Exe = 'Edge Canary Portable.exe' },
     @{ Bin = 'launcher_opera_gx';           Exe = 'Opera GX Portable.exe' },
     @{ Bin = 'launcher_opera_developer';    Exe = 'Opera Developer Portable.exe' },
+    @{ Bin = 'launcher_vivaldi_snapshot';   Exe = 'Vivaldi Snapshot Portable.exe' },
+    @{ Bin = 'launcher_zen_twilight';       Exe = 'Zen Twilight Portable.exe' },
     @{ Bin = 'launcher_firefox_beta';       Exe = 'Firefox Beta Portable.exe' },
     @{ Bin = 'launcher_firefox_devedition'; Exe = 'Firefox Developer Edition Portable.exe' },
     @{ Bin = 'launcher_firefox_nightly';    Exe = 'Firefox Nightly Portable.exe' },

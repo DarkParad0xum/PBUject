@@ -3,7 +3,7 @@
 //! Ein Kanal liegt im Ordner seiner Anwendung, aber mit eigenem Unterordner, Profil, eigener
 //! Konfiguration und eigenem Arbeitsordner. Was er nicht nennt, erbt er von der Hauptzeile.
 
-use crate::sources::{edge_fields, edge_rollout_fields, github_fields, iron_fields, mozilla_fields, nightly_fields, omaha_fields, opera_fields, Kind, Source};
+use crate::sources::{edge_fields, edge_rollout_fields, github_fields, iron_fields, list_fields, mozilla_fields, nightly_fields, omaha_fields, opera_fields, waterfox_fields, Kind, Source};
 use crate::spec::{AppSpec, InstallKind, ProfileStyle};
 
 const BRAVE_URL: &str = "https://updates.bravesoftware.com/service/update2";
@@ -230,6 +230,26 @@ pub static OPERA_DEVELOPER: AppSpec = channel!(OPERA_BASE, "opera-developer", "O
         ),
     });
 
+const VIVALDI_BASE: AppSpec = AppSpec {
+    key: "vivaldi",
+    folder_name: "Vivaldi",
+    app_title: "Vivaldi Portable Updater",
+    heading: "Vivaldi  ·  Stable  ·  x64",
+    app_name: "Vivaldi",
+    short_name: "Vivaldi",
+    exe_name: "vivaldi.exe",
+    state_filename: "vivaldi-portable.json",
+    source: Source { kind: Kind::Vivaldi, fields: &list_fields("https://update.vivaldi.com/update/1.0/public/appcast.x64.xml") },
+    signer: Some("Vivaldi Technologies AS"),
+    // Das Selbst-Update, es ginge am gemerkten Stand vorbei
+    remove_after_install: &["update_notifier.exe"],
+    ..BASE
+};
+pub static VIVALDI: AppSpec = VIVALDI_BASE;
+// Die Adresse mit "win" liefert wirklich den Snapshot
+pub static VIVALDI_SNAPSHOT: AppSpec = channel!(VIVALDI_BASE, "vivaldi-snapshot", "Vivaldi", "Snapshot", "Vivaldi",
+    Source { kind: Kind::Vivaldi, fields: &list_fields("https://update.vivaldi.com/update/1.0/win/appcast.x64.xml") });
+
 const FIREFOX_BASE: AppSpec = AppSpec {
     key: "firefox",
     folder_name: "Firefox",
@@ -274,6 +294,43 @@ pub static LIBREWOLF: AppSpec = AppSpec {
     ..BASE
 };
 
+pub static WATERFOX: AppSpec = AppSpec {
+    key: "waterfox",
+    folder_name: "Waterfox",
+    app_title: "Waterfox Portable Updater",
+    heading: "Waterfox  ·  x64",
+    app_name: "Waterfox",
+    short_name: "Waterfox",
+    exe_name: "waterfox.exe",
+    state_filename: "waterfox-portable.json",
+    source: Source {
+        kind: Kind::Waterfox,
+        fields: &waterfox_fields(
+            "https://api.github.com/repos/BrowserWorks/waterfox/releases?per_page=10",
+            "https://cdn.waterfox.com/waterfox/releases/{version}/WINNT_x86_64/Waterfox%20Setup%20{version}.exe",
+        ),
+    },
+    profile_style: ProfileStyle::Mozilla,
+    ..BASE
+};
+
+const ZEN_BASE: AppSpec = AppSpec {
+    key: "zen",
+    folder_name: "Zen",
+    app_title: "Zen Portable Updater",
+    heading: "Zen Browser  ·  Release  ·  x64",
+    app_name: "Zen",
+    short_name: "Zen",
+    exe_name: "zen.exe",
+    state_filename: "zen-portable.json",
+    source: Source { kind: Kind::GitHub, fields: &github_fields("https://api.github.com/repos/zen-browser/desktop/releases?per_page=10", "zen.installer.exe") },
+    profile_style: ProfileStyle::Mozilla,
+    ..BASE
+};
+pub static ZEN: AppSpec = ZEN_BASE;
+pub static ZEN_TWILIGHT: AppSpec = channel!(ZEN_BASE, "zen-twilight", "Zen", "Twilight", "Zen Browser",
+    Source { kind: Kind::GitHubRolling, fields: &github_fields("https://api.github.com/repos/zen-browser/desktop/releases/tags/twilight-1", "zen.installer.exe") });
+
 const THUNDERBIRD_BASE: AppSpec = AppSpec {
     key: "thunderbird",
     category: Category::Mail,
@@ -306,7 +363,7 @@ pub struct Family {
 }
 
 /// Alles in der Reihenfolge der Übersicht, je Gruppe beisammen.
-pub static FAMILIES: [Family; 10] = [
+pub static FAMILIES: [Family; 13] = [
     Family { main: &BRAVE, channels: &[&BRAVE_BETA, &BRAVE_NIGHTLY] },
     Family { main: &CHROME, channels: &[&CHROME_BETA, &CHROME_DEV, &CHROME_CANARY] },
     Family { main: &CHROMIUM, channels: &[] },
@@ -314,8 +371,11 @@ pub static FAMILIES: [Family; 10] = [
     Family { main: &IRON, channels: &[] },
     Family { main: &EDGE, channels: &[&EDGE_BETA, &EDGE_DEV, &EDGE_CANARY] },
     Family { main: &OPERA, channels: &[&OPERA_GX, &OPERA_DEVELOPER] },
+    Family { main: &VIVALDI, channels: &[&VIVALDI_SNAPSHOT] },
     Family { main: &FIREFOX, channels: &[&FIREFOX_BETA, &FIREFOX_DEVEDITION, &FIREFOX_NIGHTLY, &FIREFOX_ESR] },
     Family { main: &LIBREWOLF, channels: &[] },
+    Family { main: &WATERFOX, channels: &[] },
+    Family { main: &ZEN, channels: &[&ZEN_TWILIGHT] },
     Family { main: &THUNDERBIRD, channels: &[&THUNDERBIRD_BETA, &THUNDERBIRD_DAILY, &THUNDERBIRD_ESR] },
 ];
 
@@ -338,8 +398,8 @@ mod tests {
     #[test]
     fn umfang_und_reihenfolge() {
         let mains: Vec<&str> = FAMILIES.iter().map(|f| f.main.key).collect();
-        assert_eq!(mains, ["brave", "chrome", "chromium-stable", "chromium", "iron", "edge", "opera", "firefox", "librewolf", "thunderbird"]);
-        assert_eq!(all().count(), 10 + 17);
+        assert_eq!(mains, ["brave", "chrome", "chromium-stable", "chromium", "iron", "edge", "opera", "vivaldi", "firefox", "librewolf", "waterfox", "zen", "thunderbird"]);
+        assert_eq!(all().count(), 13 + 19);
         let mut groups: Vec<&str> = all().map(|s| s.category.title()).collect();
         groups.dedup();
         assert_eq!(groups, ["Browser Apps", "Mail Apps"], "jede Überschrift einmal, Kanäle bei ihrer Hauptzeile");
@@ -407,7 +467,7 @@ mod tests {
     #[test]
     fn jede_quelle_ist_pruefbar() {
         for s in all() {
-            assert_eq!(s.signer.is_some(), s.source.kind == Kind::Iron, "{}", s.key);
+            assert_eq!(s.signer.is_some(), s.source.kind.signed(), "{}", s.key);
         }
     }
 

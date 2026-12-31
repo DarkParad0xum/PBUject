@@ -11,7 +11,7 @@ needed, and you can move the folder or take it with you on a USB drive.
 - **Separate:** Every application and every channel has its own program files and its own profile, and they all run side by side.
 - **LibreOffice your way:** Choose components, languages and dictionaries one by one, see [LibreOffice](#libreoffice).
 - **Straight from the source:** Downloads come from the makers, and for the two Chromium editions from the GitHub projects that build them.
-- **Verified:** Nothing is installed without a matching SHA-256 checksum. The only exception is Iron, see below.
+- **Verified:** Nothing is installed without a matching checksum. For Iron and Vivaldi the maker's digital signature takes its place, see below.
 - **In your language:** User interface in English and German, browsers in every language their maker offers.
 - **No extras:** no service, no background task, no runtime to install first.
 
@@ -57,7 +57,9 @@ Applications are grouped into `Browser Apps`, `Mail Apps` and `Office Apps`. The
 | Brave | Beta, Nightly |
 | Chrome, Edge | Beta, Dev, Canary |
 | Opera | GX, Developer |
+| Vivaldi | Snapshot |
 | Firefox | Beta, Developer Edition, Nightly, ESR |
+| Zen | Twilight |
 | Thunderbird | Beta, Daily, ESR |
 
 The menu behind the three lines next to the icon holds themes (light and dark), font, font size, the language of Portaject itself and:
@@ -76,7 +78,7 @@ Portaject itself is available in English and German. Unless you choose one, it f
 menu, the browsers use it too, as long as they are set to "Automatic". Under "Browser language" you can set one for every
 application and channel:
 
-- **Brave, Chrome, Chromium, Ungoogled Chromium, Iron, Edge, Opera:** The package contains all languages, the choice takes effect at the next start.
+- **Brave, Chrome, Chromium, Ungoogled Chromium, Iron, Edge, Opera, Vivaldi, Waterfox, Zen:** The package contains all languages, the choice takes effect at the next start.
 - **Firefox, Thunderbird:** Each language is a separate package. After changing it, the overview offers `Change language`,
   nothing is downloaded on its own. The profile is kept.
 - **LibreWolf** is only available in English. You can add other languages as language packs in LibreWolf itself.
@@ -171,7 +173,7 @@ Portaject\
 │   ├── App\                    LibreOffice, replaced completely with every update
 │   ├── Paket\                  only with "Keep installation file"
 │   └── Profile\                your LibreOffice profile
-└── Chrome\  Chromium\  Ungoogled Chromium\  Iron\  Edge\  Opera\  Firefox\  LibreWolf\  Thunderbird\   (same layout)
+└── Chrome\  Chromium\  Ungoogled Chromium\  Iron\  Edge\  Opera\  Vivaldi\  Firefox\  LibreWolf\  Waterfox\  Zen\  Thunderbird\   (same layout)
 ```
 
 All paths are derived from the program folder at startup, the drive letter does not matter.
@@ -202,13 +204,15 @@ Created on the first start, for a channel as `launcher <channel>.json`:
 ## Good to know
 
 - **Iron:** SRWare publishes no checksum. Instead, all program files must carry a valid signature of the maker.
-- **Self-update of the browsers:** Portaject turns it off in Firefox and Thunderbird, otherwise the two would get in each other's
+- **Vivaldi:** There is no checksum for the current version. Portaject checks the signature of the installer before unpacking it,
+  which covers everything in it.
+- **Self-update of the browsers:** Portaject turns it off in Firefox, Waterfox, Zen, Thunderbird and Vivaldi, otherwise the two would get in each other's
   way. LibreWolf ships that way, Iron has none. Chrome, Edge and Brave need a service for it that the portable copy does not
   set up. Opera has no reliable switch for it: if it updates itself, Portaject shows the old version until its own next installation.
 - **Network:** The proxy and the certificate store of Windows are used.
 - **Interrupted installation:** If the replacement is cut off halfway, Portaject restores the previous state at the next start.
 - **Outside the folder** Portaject only writes what is ticked under "Integrate into Windows", and after a crash a report to
-  `%LOCALAPPDATA%\Portaject`.
+  `%LOCALAPPDATA%\Portaject`. The browsers themselves leave a few entries of their own in the registry and in your user folder.
 - **All sources** with addresses, IDs and checksums are listed in [docs/kanaele.md](docs/kanaele.md), those for LibreOffice in
   [docs/libreoffice.md](docs/libreoffice.md) (both in German).
 

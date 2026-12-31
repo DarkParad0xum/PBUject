@@ -2,7 +2,7 @@
 members = ["office"]
 
 [workspace.package]
-version = "2.5.1"
+version = "2.5.2"
 
 [package]
 name = "portaject"

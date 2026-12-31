@@ -1,0 +1,3 @@
+#define PU_ICON "../icons/zen-twilight.ico"
+#define PU_DESC "Zen Twilight Portable"
+#include "common.rc"

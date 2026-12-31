@@ -127,7 +127,7 @@ mod tests {
             display: build.into(),
             filename: String::new(),
             size: 0,
-            sha256: String::new(),
+            checksum: String::new(),
             urls: Vec::new(),
             lang: None,
         }

@@ -2,7 +2,7 @@
 //! Die Angaben sind im Fenster "Downloadquellen" änderbar, gespeichert werden nur Abweichungen.
 
 use frameject::i18n::{t, tf};
-use super::{brave, chrome, edge, github, iron, librewolf, mozilla, nightly, opera};
+use super::{brave, chrome, edge, github, iron, librewolf, mozilla, nightly, opera, vivaldi, waterfox};
 use crate::error::{PortableError, Result};
 use crate::json_out::{read_object, update_object};
 use crate::spec::{AppSpec, Release};
@@ -66,7 +66,12 @@ pub enum Kind {
     /// Nightly und Daily: Verzeichnis mit täglich überschriebenen Dateien
     MozillaNightly,
     GitHub,
+    /// Ein festes Release mit ausgetauschter Datei
+    GitHubRolling,
     LibreWolf,
+    Waterfox,
+    /// Nennt keine Prüfsumme, geprüft wird die Signatur des Installers, siehe `AppSpec::signer`
+    Vivaldi,
     /// Nennt keine Prüfsumme, dafür prüft der Einbau die Signatur, siehe `AppSpec::signer`
     Iron,
 }
@@ -132,6 +137,27 @@ pub const fn iron_fields(address: &'static str) -> [Field; 1] {
     [url("adresse", pair("Adresse", "Address"), address)]
 }
 
+/// Eine einzelne Adresse, die Version und Paket nennt.
+pub const fn list_fields(address: &'static str) -> [Field; 1] {
+    [url("adresse", pair("Versionsliste", "Version list"), address)]
+}
+
+pub const fn waterfox_fields(list: &'static str, package: &'static str) -> [Field; 2] {
+    [url("adresse", pair("Ausgabenliste", "Release list"), list), with_version(url("paket", pair("Paket", "Package"), package))]
+}
+
+impl Kind {
+    /// Dieselbe Adresse liefert ständig neue Dateien, Prüfsumme und Größe von vorhin gälten nicht mehr.
+    pub fn overwritten(self) -> bool {
+        matches!(self, Kind::MozillaNightly | Kind::GitHubRolling)
+    }
+
+    /// Ohne Prüfsumme, dafür mit Signatur
+    pub fn signed(self) -> bool {
+        matches!(self, Kind::Iron | Kind::Vivaldi)
+    }
+}
+
 impl Source {
     /// Geltender Wert, leer, wenn die Quelle das Feld nicht hat.
     pub fn value<'a>(&self, changes: &'a Changes, id: &str) -> &'a str {
@@ -163,10 +189,13 @@ impl Source {
             Kind::Mozilla => mozilla::fetch_release(v("adresse"), v("pruefsummen"), lang),
             Kind::MozillaNightly => nightly::fetch_release(v("verzeichnis"), lang),
             Kind::GitHub => github::fetch_release(v("adresse"), v("endung")),
+            Kind::GitHubRolling => github::fetch_rolling(v("adresse"), v("endung")),
+            Kind::Waterfox => waterfox::fetch_release(v("adresse"), v("paket")),
+            Kind::Vivaldi => vivaldi::fetch_release(v("adresse")),
             Kind::LibreWolf => librewolf::fetch_release(v("adresse"), v("endung")),
             Kind::Iron => iron::fetch_release(v("adresse")),
         }?;
-        if release.sha256.is_empty() && self.kind != Kind::Iron {
+        if release.checksum.is_empty() && !self.kind.signed() {
             return Err(PortableError(crate::download::no_checksum().into()));
         }
         Ok(release)
@@ -271,7 +300,7 @@ mod tests {
 
     #[test]
     fn english_only_when_the_language_is_missing() {
-        let release = |lang: &str| Release { build: "1".into(), display: "1".into(), filename: String::new(), size: 0, sha256: String::new(), urls: Vec::new(), lang: Some(lang.into()) };
+        let release = |lang: &str| Release { build: "1".into(), display: "1".into(), filename: String::new(), size: 0, checksum: String::new(), urls: Vec::new(), lang: Some(lang.into()) };
         let esr = |lang: &str| if lang == "fr" || lang == "en-US" { Ok(release(lang)) } else { Err(crate::sources::no_language(lang)) };
         assert_eq!(or_english("fr", esr).unwrap().lang.as_deref(), Some("fr"));
         assert_eq!(or_english("sat", esr).unwrap().lang.as_deref(), Some("en-US"));
@@ -289,6 +318,12 @@ mod tests {
         assert_eq!(language_before(&crate::apps::FIREFOX.source, &Changes::new()).as_deref(), Some("de"));
         assert_eq!(before("https://x/?product=a&lang=fr").as_deref(), Some("fr"));
         assert_eq!(before("https://x/?product=a"), None, "Mozilla liefert dann Englisch, installiert ist es auch schon");
+    }
+
+    #[test]
+    fn asked_again_before_the_download() {
+        let keys: Vec<&str> = crate::apps::all().filter(|s| s.source.kind.overwritten()).map(|s| s.key).collect();
+        assert_eq!(keys, ["firefox-nightly", "zen-twilight", "thunderbird-daily"]);
     }
 
     #[test]
@@ -365,8 +400,8 @@ mod tests {
         for (key, r) in results {
             match r {
                 Ok(r) => {
-                    println!("{key:22} {:26} {:18} {:4} MB {} {}", r.build, r.display, r.size >> 20, r.sha256.get(..8).unwrap_or("Signatur"), r.urls[0]);
-                    if r.size < 50_000_000 || (r.sha256.len() != 64 && a_signer(key).is_none()) || crate::version::version_key(&r.build).is_empty() {
+                    println!("{key:22} {:26} {:18} {:4} MB {} {}", r.build, r.display, r.size >> 20, r.checksum.get(..8).unwrap_or("Signatur"), r.urls[0]);
+                    if r.size < 50_000_000 || (![64, 128].contains(&r.checksum.len()) && a_signer(key).is_none()) || crate::version::version_key(&r.build).is_empty() {
                         bad.push(key.to_string());
                     }
                 }

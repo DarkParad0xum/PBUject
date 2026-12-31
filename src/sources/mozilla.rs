@@ -125,7 +125,7 @@ pub fn fetch_release(url: &str, sums: &str, lang: &str) -> Result<Release> {
     let sha256 = required_sha256(&version, &path, fetch_sums(sums, &version))?;
     let filename = path.rsplit('/').next().unwrap_or_default().to_string();
 
-    Ok(Release { build: version.clone(), display: version, filename, size, sha256, urls: vec![final_url], lang: path_language(&path) })
+    Ok(Release { build: version.clone(), display: version, filename, size, checksum: sha256, urls: vec![final_url], lang: path_language(&path) })
 }
 
 #[cfg(test)]

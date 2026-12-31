@@ -14,8 +14,8 @@ pub struct Release {
     /// Dateiname für den Download.
     pub filename: String,
     pub size: u64,
-    /// Leer, wenn die Quelle keinen Hash liefert.
-    pub sha256: String,
+    /// SHA-256 oder SHA-512 als Hexzahl, die Länge entscheidet. Leer, wenn die Quelle nichts nennt.
+    pub checksum: String,
     /// Vollständige Download-Adressen.
     pub urls: Vec<String>,
     /// Sprache des Pakets, nur wo es je Sprache ein eigenes gibt.

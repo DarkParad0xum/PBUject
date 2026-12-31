@@ -1,6 +1,6 @@
 # Liest die Symbole der Kanäle, von Iron und LibreWolf aus den Programmdateien der Hersteller, jede Größe einzeln, damit nichts verkleinert werden muss.
-# Aufruf: .\symbole-holen.ps1 -Browser <Ordner mit installierten Kanälen> -Ziel <leerer Ordner>, danach symbole.py
-param([Parameter(Mandatory)][string]$Browser, [Parameter(Mandatory)][string]$Ziel)
+# Aufruf: .\symbole-holen.ps1 -Browser <Ordner mit installierten Kanälen> -Ziel <leerer Ordner> [-Nur vivaldi,zen], danach symbole.py
+param([Parameter(Mandatory)][string]$Browser, [Parameter(Mandatory)][string]$Ziel, [string[]]$Nur)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 Add-Type @'
@@ -20,9 +20,12 @@ $list = @(
     @('firefox-nightly', 'Firefox\Nightly\firefox.exe', 0), @('firefox-esr', 'Firefox\ESR\firefox.exe', 0),
     @('thunderbird-beta', 'Thunderbird\Beta\thunderbird.exe', 0), @('thunderbird-daily', 'Thunderbird\Daily\thunderbird.exe', 0),
     @('thunderbird-esr', 'Thunderbird\ESR\thunderbird.exe', 0),
-    @('iron', 'Iron\App\chrome.exe', 0), @('librewolf', 'LibreWolf\App\librewolf.exe', 0)
+    @('iron', 'Iron\App\chrome.exe', 0), @('librewolf', 'LibreWolf\App\librewolf.exe', 0),
+    @('vivaldi', 'Vivaldi\App\vivaldi.exe', 0), @('vivaldi-snapshot', 'Vivaldi\Snapshot\vivaldi.exe', 0), @('waterfox', 'Waterfox\App\waterfox.exe', 0),
+    @('zen', 'Zen\App\zen.exe', 0), @('zen-twilight', 'Zen\Twilight\zen.exe', 0)
 )
 New-Item -ItemType Directory -Force $Ziel | Out-Null
+if ($Nur) { $list = @($list | Where-Object { $_[0] -in $Nur }) }
 foreach ($e in $list) {
     foreach ($size in 16, 24, 32, 48, 64, 128, 256) {
         $handle = [IntPtr[]]::new(1); $id = [uint32[]]::new(1)

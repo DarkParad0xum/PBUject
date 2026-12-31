@@ -8,6 +8,7 @@ use crate::extract::{
 };
 use crate::folders::{backup_dir, check_target, staging_dir};
 use crate::json_out::read_object;
+use crate::sources::Kind;
 use crate::spec::{AppSpec, InstallKind, ProfileStyle, Release};
 use crate::state::{foreign_install, lock, restore, write_state};
 use crate::sys::wide;
@@ -304,6 +305,9 @@ fn install_from_installer(
     let installer = temp_dir.join(safe_file_name(&release.filename, "installer.exe"));
     on_status(&tf("Lade {} {} herunter …", "Downloading {} {} …", &[spec.app_name, &release.display]));
     fetch(release, &installer, on_progress)?;
+    if let Some(signer) = spec.signer {
+        crate::signature::check_file(&installer, signer)?;
+    }
 
     on_status(t("Entpacke Installer …", "Unpacking installer …"));
     let stage = temp_dir.join("stage");
@@ -312,7 +316,16 @@ fn install_from_installer(
         extract_7zip(&seven_zip, &find_inner_archive(&stage, ".7z")?, &stage)?;
     }
     let staged = find_dir_with_exe(&stage, spec.exe_name)?;
+    check_version(spec, &staged, release)?;
     finish_install(spec, root, release, &staged, on_status)
+}
+
+/// Die Signatur sagt nur, von wem ein Paket ist, nicht welche Version es enthält. Bei Vivaldi heißt der Ordner darin so.
+fn check_version(spec: &AppSpec, staged: &Path, release: &Release) -> Result<()> {
+    if spec.source.kind != Kind::Vivaldi || staged.join(&release.build).is_dir() {
+        return Ok(());
+    }
+    Err(PortableError(tf("Das Paket enthält nicht die angekündigte Version {}.\nEs wurde nichts installiert.", "The package does not contain the announced version {}.\nNothing was installed.", &[&release.display])))
 }
 
 /// Für Anwendungen mit fertigem ZIP.
@@ -430,7 +443,7 @@ mod tests {
             display: "1.2.3".into(),
             filename: "paket".into(),
             size: 0,
-            sha256: String::new(),
+            checksum: String::new(),
             urls: vec![],
             lang: None,
         }
@@ -716,6 +729,15 @@ mod tests {
         let ini = root.join("desktop.ini");
         set_attributes(&ini, 0x80);
         set_attributes(&root, 0x10);
+    }
+
+    #[test]
+    fn vivaldi_must_be_the_announced_version() {
+        let dir = testdir("install_vivaldi_version");
+        assert!(check_version(&crate::apps::VIVALDI, &dir, &release()).unwrap_err().0.contains("angekündigte"));
+        assert_eq!(check_version(&BRAVE, &dir, &release()), Ok(()));
+        fs::create_dir(dir.join(&release().build)).unwrap();
+        assert_eq!(check_version(&crate::apps::VIVALDI, &dir, &release()), Ok(()));
     }
 
     /// LibreWolfs Regeln bleiben, nur das Selbst-Update kommt dazu, falls es fehlt.

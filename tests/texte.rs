@@ -120,6 +120,8 @@ const SAME: &[(&str, &str)] = &[
     ("install.rs", "Starter"),
     ("language.rs", "Portaject"),
     ("language.rs", "Thunderbird"),
+    ("language.rs", "Zen"),
+    ("sources/waterfox.rs", "Waterfox Setup {v}.exe"),
     ("language.rs", "Hant"),
     ("net.rs", "Content-Type"),
     ("net.rs", "Accept"),

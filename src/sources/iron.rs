@@ -32,7 +32,7 @@ pub fn fetch_release(url: &str) -> Result<Release> {
     // Auch wenn der Server den Bereich nicht beachtet, wird nicht mehr gelesen
     start.take(HEAD_BYTES).read_to_end(&mut data)?;
     let version = version(&data).ok_or_else(|| PortableError(t("Im Paket von Iron ist keine Version zu finden.", "No version can be found in the Iron package.").into()))?;
-    Ok(Release { build: version.clone(), display: version, filename: "IronPortable64.exe".into(), size, sha256: String::new(), urls: vec![url.into()], lang: None })
+    Ok(Release { build: version.clone(), display: version, filename: "IronPortable64.exe".into(), size, checksum: String::new(), urls: vec![url.into()], lang: None })
 }
 
 #[cfg(test)]

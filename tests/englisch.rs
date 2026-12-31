@@ -42,7 +42,7 @@ fn messages_are_english() {
     seen.push(extract::find_inner_archive(&base.join("Brave"), ".7z").unwrap_err().0);
     seen.push(signature::check_all(&root, IRON.signer.unwrap()).unwrap_err().0);
     seen.push(install::foreign_hint(&CHROMIUM));
-    let release = Release { build: "1".into(), display: "1".into(), filename: "x.exe".into(), size: 1, sha256: String::new(), urls: vec!["https://127.0.0.1/x.exe".into()], lang: None };
+    let release = Release { build: "1".into(), display: "1".into(), filename: "x.exe".into(), size: 1, checksum: String::new(), urls: vec!["https://127.0.0.1/x.exe".into()], lang: None };
     let mut status = Vec::new();
     seen.push(install::install_release(&EDGE, &base.join("Edge"), &release, &mut |s| status.push(s.to_string()), &mut |_, _| {}).unwrap_err().0);
     seen.extend(status);

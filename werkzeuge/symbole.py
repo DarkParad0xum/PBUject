@@ -18,7 +18,8 @@ FONT = ROOT / "vendor/frameject/assets/jost/Jost-Bold.ttf"
 N = 1024  # Zeichenfläche, danach verkleinert
 SIZES = (16, 24, 32, 48, 64, 128, 256)
 CHANNELS = ["brave-beta", "brave-nightly", "chrome-beta", "chrome-dev", "chrome-canary", "edge-beta", "edge-dev", "edge-canary", "opera-gx", "opera-developer",
-            "firefox-beta", "firefox-devedition", "firefox-nightly", "firefox-esr", "thunderbird-beta", "thunderbird-daily", "thunderbird-esr", "iron", "librewolf"]
+            "firefox-beta", "firefox-devedition", "firefox-nightly", "firefox-esr", "thunderbird-beta", "thunderbird-daily", "thunderbird-esr", "iron", "librewolf",
+            "vivaldi", "vivaldi-snapshot", "waterfox", "zen", "zen-twilight"]
 ESR = ("ESR", (64, 78, 100), "white")
 LABELS = {"firefox-beta": ("BETA", (60, 220, 205), (12, 40, 60)), "firefox-esr": ESR, "thunderbird-esr": ESR}
 
@@ -170,7 +171,9 @@ def main():
     if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
     icons, apps = ROOT / "icons", ROOT / "assets/apps"
-    everything = [(key, channel(Path(sys.argv[1]), key)) for key in CHANNELS]
+    folder = Path(sys.argv[1])
+    # Nur was dort liegt, der Rest bleibt, wie er ist
+    everything = [(key, channel(folder, key)) for key in CHANNELS if (folder / f"{key}-16.png").exists()]
     for key, frames in everything:
         write_ico(icons / f"{key}.ico", frames)
         frames[SIZES.index(64)].save(apps / f"{key}.png", optimize=True)

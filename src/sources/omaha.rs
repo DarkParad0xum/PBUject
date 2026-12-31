@@ -85,7 +85,7 @@ pub fn parse_with(xml: &[u8], https_only: bool) -> Result<Release> {
         display: build.to_string(),
         filename: filename.to_string(),
         size,
-        sha256: super::normalize_sha256(package.attribute("hash_sha256").unwrap_or(""))?,
+        checksum: super::normalize_sha256(package.attribute("hash_sha256").unwrap_or(""))?,
         urls: bases.iter().map(|b| format!("{}/{filename}", b.trim_end_matches('/'))).collect(),
         lang: None,
     })
@@ -98,7 +98,7 @@ mod tests {
     fn check(r: &Release) {
         assert_eq!(r.build.split('.').count(), 4);
         assert!(r.urls.iter().all(|u| u.starts_with("https://") && u.ends_with(&r.filename)));
-        assert_eq!(r.sha256.len(), 64);
+        assert_eq!(r.checksum.len(), 64);
         assert!(r.size > 100_000_000);
     }
 

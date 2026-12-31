@@ -60,6 +60,22 @@ unsafe fn signer_of_state(state: windows_sys::Win32::Foundation::HANDLE) -> Opti
     (len > 1).then(|| String::from_utf16_lossy(&buf[..len - 1]))
 }
 
+/// Der Installer selbst muss von `expected` unterschrieben sein. Das deckt alles darin ab, auch Datendateien.
+pub fn check_file(path: &Path, expected: &str) -> Result<()> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    match signer(path) {
+        Some(n) if n == expected => Ok(()),
+        found => Err(refused(&name, found, expected)),
+    }
+}
+
+fn refused(name: &str, found: Option<String>, expected: &str) -> PortableError {
+    PortableError(match found {
+        None => tf("'{}' hat keine gültige digitale Signatur.\nEs wurde nichts installiert.", "'{}' has no valid digital signature.\nNothing was installed.", &[name]),
+        Some(n) => tf("'{}' ist von '{}' signiert statt von '{}'.\nEs wurde nichts installiert.", "'{}' is signed by '{}' instead of '{}'.\nNothing was installed.", &[name, &n, expected]),
+    })
+}
+
 /// Jede exe und dll unter `dir` muss von `expected` oder Microsoft unterschrieben sein.
 pub fn check_all(dir: &Path, expected: &str) -> Result<()> {
     let is_program = |p: &Path| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe") || e.eq_ignore_ascii_case("dll"));
@@ -71,10 +87,7 @@ pub fn check_all(dir: &Path, expected: &str) -> Result<()> {
         if !found.as_deref().is_some_and(|n| n == expected || n == MICROSOFT) {
             let name = path.strip_prefix(dir).unwrap_or(path).display();
             let name = name.to_string();
-            return Err(PortableError(match found {
-                None => tf("'{}' hat keine gültige digitale Signatur.\nEs wurde nichts installiert.", "'{}' has no valid digital signature.\nNothing was installed.", &[&name]),
-                Some(n) => tf("'{}' ist von '{}' signiert statt von '{}'.\nEs wurde nichts installiert.", "'{}' is signed by '{}' instead of '{}'.\nNothing was installed.", &[&name, &n, expected]),
-            }));
+            return Err(refused(&name, found, expected));
         }
     }
     if !own {
@@ -107,6 +120,9 @@ mod tests {
         std::fs::copy(&source, dir.join("a.exe")).unwrap();
         std::fs::write(dir.join("daten.pak"), "ohne Signatur").unwrap();
         assert_eq!(check_all(&dir, &name), Ok(()));
+        assert_eq!(check_file(&dir.join("a.exe"), &name), Ok(()));
+        assert!(check_file(&dir.join("a.exe"), "Jemand anders").unwrap_err().0.contains("Jemand anders"));
+        assert!(check_file(&dir.join("daten.pak"), &name).unwrap_err().0.contains("keine gültige"));
         let err = check_all(&dir, "Jemand anders").unwrap_err().0;
         assert!(err.contains("Jemand anders") && err.contains("nichts installiert"), "{err}");
 

@@ -226,7 +226,7 @@ mod tests {
             display: "1.2.3 (x)".into(),
             filename: "f".into(),
             size: 1,
-            sha256: String::new(),
+            checksum: String::new(),
             urls: vec![],
             lang: None,
         };
@@ -273,7 +273,7 @@ mod tests {
         assert_eq!(installed_language(&FIREFOX, &root, Some("de")).as_deref(), Some("de"), "bis 2.4.1");
         assert_eq!(installed_language(&FIREFOX, &root, None), None, "eigene Adresse ohne Sprache");
         assert_eq!(installed_language(&FIREFOX, &root, Some("fr")).as_deref(), Some("fr"));
-        let r = |lang: Option<&str>| Release { build: "1".into(), display: "1".into(), filename: String::new(), size: 0, sha256: String::new(), urls: vec![], lang: lang.map(String::from) };
+        let r = |lang: Option<&str>| Release { build: "1".into(), display: "1".into(), filename: String::new(), size: 0, checksum: String::new(), urls: vec![], lang: lang.map(String::from) };
         write_state(&FIREFOX, &dir, &r(Some("pl"))).unwrap();
         assert_eq!(installed_language(&FIREFOX, &root, Some("fr")).as_deref(), Some("pl"));
         write_state(&BRAVE, &dir, &r(None)).unwrap();

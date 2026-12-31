@@ -42,7 +42,7 @@ fn crash_dir() -> PathBuf {
 /// eines Dialogs und springt danach zurück.
 const SIZE: [f32; 2] = [820.0, 500.0];
 /// So hoch, dass beim ersten Öffnen alle Gruppen zu sehen sind.
-const OVERVIEW_H: f32 = 540.0;
+const OVERVIEW_H: f32 = 630.0;
 /// Rahmen und Titelleiste, die im gemerkten Platz mitzählen
 const FRAME: [f32; 2] = [16.0, 39.0];
 

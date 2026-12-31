@@ -1,11 +1,11 @@
-//! Download mit SHA-256-Prüfung, entspricht `download` und `_download_once`.
+//! Download mit Prüfung der SHA-256 oder SHA-512, entspricht `download` und `_download_once`.
 
 use crate::error::{PortableError, Result};
 use crate::net;
 use crate::spec::Release;
 use flate2::read::MultiGzDecoder;
 use frameject::i18n::{t, tf};
-use sha2::{Digest, Sha256};
+use sha2::{Digest, Sha256, Sha512};
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::Path;
@@ -97,6 +97,32 @@ fn hex(bytes: &[u8]) -> String {
     s
 }
 
+/// Die Länge der genannten Prüfsumme entscheidet über das Verfahren.
+enum Hasher {
+    Sha256(Sha256),
+    Sha512(Sha512),
+}
+
+impl Hasher {
+    fn for_sum(sum: &str) -> Hasher {
+        if sum.len() == 128 { Hasher::Sha512(Sha512::new()) } else { Hasher::Sha256(Sha256::new()) }
+    }
+
+    fn update(&mut self, data: &[u8]) {
+        match self {
+            Hasher::Sha256(h) => h.update(data),
+            Hasher::Sha512(h) => h.update(data),
+        }
+    }
+
+    fn finish(self) -> String {
+        match self {
+            Hasher::Sha256(h) => hex(&h.finalize()),
+            Hasher::Sha512(h) => hex(&h.finalize()),
+        }
+    }
+}
+
 fn copy_inner(
     reader: &mut dyn Read,
     gzip: bool,
@@ -119,7 +145,7 @@ fn copy_inner(
     } else {
         Source::Plain(counting)
     };
-    let mut digest = Sha256::new();
+    let mut digest = Hasher::for_sum(&release.checksum);
     let mut buf = vec![0u8; DOWNLOAD_CHUNK];
     let mut written = 0u64;
     let mut reported = 0u64;
@@ -143,7 +169,7 @@ fn copy_inner(
     file.flush()?;
     drop(file);
 
-    if check && hex(&digest.finalize()) != release.sha256.to_ascii_lowercase() {
+    if check && digest.finish() != release.checksum.to_ascii_lowercase() {
         let _ = std::fs::remove_file(dest);
         return Err(Fail::Checksum);
     }
@@ -182,9 +208,9 @@ fn download_once(url: &str, release: &Release, check: bool, dest: &Path, on_prog
     copy_inner(&mut resp, gzip, declared, release, check, dest, on_progress)
 }
 
-/// Lädt eine Datei und prüft die gemeldete SHA-256-Summe. URLs der Reihe nach.
+/// Lädt eine Datei und prüft die gemeldete Prüfsumme. URLs der Reihe nach.
 pub fn download(release: &Release, dest: &Path, on_progress: Progress) -> Result<()> {
-    if release.sha256.is_empty() {
+    if release.checksum.is_empty() {
         return Err(PortableError(no_checksum().into()));
     }
     from_urls(release, true, dest, on_progress)
@@ -192,7 +218,7 @@ pub fn download(release: &Release, dest: &Path, on_progress: Progress) -> Result
 
 /// Für Quellen ohne Prüfsumme. Der Aufrufer muss danach die Signaturen prüfen, siehe `AppSpec::signer`.
 pub fn download_unchecked(release: &Release, dest: &Path, on_progress: Progress) -> Result<()> {
-    from_urls(release, !release.sha256.is_empty(), dest, on_progress)?;
+    from_urls(release, !release.checksum.is_empty(), dest, on_progress)?;
     complete(release, dest)
 }
 
@@ -246,13 +272,13 @@ mod tests {
         enc.finish().unwrap()
     }
 
-    fn release(data: &[u8], sha256: String) -> Release {
+    fn release(data: &[u8], checksum: String) -> Release {
         Release {
             build: "1".into(),
             display: "1".into(),
             filename: "setup.exe".into(),
             size: data.len() as u64,
-            sha256,
+            checksum,
             urls: vec![],
             lang: None,
         }
@@ -282,6 +308,19 @@ mod tests {
         assert_eq!(std::fs::read(&dest).unwrap(), data);
         assert_eq!(calls.first(), Some(&(0, len)));
         assert_eq!(calls.last(), Some(&(len, len)));
+    }
+
+    #[test]
+    fn sha512_counts_as_well() {
+        let data = pattern();
+        let dest = testdir("download_sha512").join("setup.exe");
+        let sum: String = sha2::Sha512::digest(&data).iter().map(|b| format!("{b:02X}")).collect();
+        assert_eq!(run(&data, false, None, &release(&data, sum.clone()), &dest).0, Ok(()));
+        let wrong = format!("{}0", &sum[..127]);
+        for bad in [if wrong == sum { format!("{}1", &sum[..127]) } else { wrong }, sum[..64].to_string()] {
+            assert!(run(&data, false, None, &release(&data, bad), &dest).0.is_err());
+            assert!(!dest.exists());
+        }
     }
 
     #[test]
