@@ -296,6 +296,10 @@ Brave, Chrome, Chromium, Ungoogled Chromium, Iron, Edge, Opera und Vivaldi (geme
 `--lang=<code>` beim Start an, in allen Kanälen gemessen am 26.12.2026. Der Parameter wirkt nur für diesen Start, ohne ihn gilt
 die Sprache von Windows. Vorhandene Sprachen sind die `.pak` in `locales` oder `Locales`, bei Opera in `localization`.
 
+**Eigene Verknüpfungen:** Firefox, Waterfox und Zen legen beim ersten Start "... Privater Modus" ins Startmenü und lassen Windows
+fragen, ob sie an die Taskleiste sollen (Zen legt dafür auch `Zen.lnk` an). Beides zeigt auf die exe und startet ohne das portable Profil.
+`src/policy.rs` schaltet es über die Einstellungen `browser.privacySegmentation.createdShortcut` und `browser.bypassAutoTriggerActions` ab.
+
 **Waterfox und Zen** bringen ebenfalls alle Sprachen mit (Waterfox die von Firefox und weitere, Zen 41), starten aber ohne Vorgabe englisch. Sie
 bekommen die Sprache als `RequestedLocales` in `distribution/policies.json`, geschrieben vor jedem Start.
 
@@ -311,3 +315,19 @@ bekommen die Sprache als `RequestedLocales` in `distribution/policies.json`, ges
 
 Für einen Kanal mit Prüfsumme in einem anderen Format braucht die Quelle einen eigenen Leseweg, wie
 `src/sources/nightly.rs`. Die Prüfsummen-Pflicht gilt unverändert, Ausnahme nur mit Signatur wie bei Iron.
+
+---
+
+## Kennungen in der Taskleiste
+
+Gemessen am 31.12.2026 in der Sandbox an den laufenden Fenstern, gerechnet wird in `src/taskbar.rs`. Steht dieselbe Kennung (AppUserModelID)
+in der Verknüpfung des Starters, sind angeheftetes Symbol und Fenster eins.
+
+| Anwendung | Kennung |
+| --- | --- |
+| Brave, Chrome, Edge, Vivaldi samt Kanälen | `<Name>.<Base32 der MD5 der SID>.<Profilordner>.Default`, jeder Teil auf 31 Zeichen gekürzt. Edge heißt `MSEdgeInternal` |
+| Firefox, LibreWolf, Waterfox, Zen, Thunderbird | CityHash64 (Version 1) des Programmordners in UTF-16 |
+| Opera | keine, Windows nimmt den Pfad der exe. Damit lässt sich nichts anheften, sie bekommt eine eigene und zeigt angeheftet zwei Symbole |
+| Chromium, Ungoogled Chromium, Iron | alle drei `Chromium...`, sie bekommen eine eigene und zeigen angeheftet zwei Symbole |
+
+Chrome Beta und Canary erschienen in der Messung nicht, für sie gilt die Regel von Chrome Dev.

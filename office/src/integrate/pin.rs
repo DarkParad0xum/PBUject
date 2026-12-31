@@ -1,10 +1,9 @@
 //! An die Taskleiste anheften. Windows erlaubt das nur einem Programm für sich selbst, deshalb startet sich das Fenster dafür
-//! noch einmal mit der Kennung des gewünschten Programms: `--pin writer`. Gefragt wird der Benutzer von Windows.
+//! noch einmal mit der Kennung der gewünschten Anwendung: `--pin writer`. Gefragt wird der Benutzer von Windows.
 
-use super::shortcuts::{ensure_in_start_menu, win_err};
+use super::shortcuts::{ensure_in_start_menu, win_err, Entry};
 use crate::error::Result;
 use crate::programs::Program;
-use std::path::Path;
 use windows::core::{factory, IUnknown, Interface, GUID, HSTRING};
 use windows::Win32::System::WinRT::IActivationFactory;
 use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
@@ -32,16 +31,20 @@ pub fn from_arg(name: &str) -> Option<Program> {
     Program::MAIN.into_iter().find(|p| p.title().eq_ignore_ascii_case(name))
 }
 
-/// Öffnet das kleine Fenster zum Anheften in einem eigenen Prozess.
-pub fn request(p: Program) -> std::io::Result<()> {
-    std::process::Command::new(std::env::current_exe()?).args(["--pin", &p.title().to_lowercase()]).spawn().map(drop)
+/// Womit das kleine Fenster endet: angeheftet, oder in Windows mit Nein beantwortet
+pub const PINNED: i32 = 0;
+pub const DECLINED: i32 = 3;
+
+/// Öffnet das kleine Fenster zum Anheften in einem eigenen Prozess, er endet mit einer dieser Zahlen.
+pub fn request(name: &str) -> std::io::Result<std::process::Child> {
+    std::process::Command::new(std::env::current_exe()?).args(["--pin", name]).spawn()
 }
 
-/// Gibt diesem Prozess die Kennung des Programms, vor dem ersten Fenster.
-pub fn become_program(p: Program, root: &Path) -> Result<()> {
-    ensure_in_start_menu(p, root)?;
+/// Gibt diesem Prozess die Kennung der Anwendung, vor dem ersten Fenster.
+pub fn become_app(e: &Entry) -> Result<()> {
+    ensure_in_start_menu(e)?;
     // SAFETY: Text endet mit null.
-    unsafe { SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(p.app_id())) }.map_err(win_err)
+    unsafe { SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(e.app_id.as_deref().unwrap_or_default())) }.map_err(win_err)
 }
 
 /// Fragt Windows, `done` bekommt die Antwort des Benutzers. Nur aus einem Klick in einem Fenster im Vordergrund.

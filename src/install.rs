@@ -151,6 +151,7 @@ fn fresh_temp_dir(spec: &AppSpec, root: &Path) -> Result<PathBuf> {
     let temp_dir = root.join(spec.temp_dirname);
     let _ = fs::remove_dir_all(&temp_dir);
     fs::create_dir_all(&temp_dir).map_err(fs_err)?;
+    fs::write(temp_dir.join(crate::folders::TEMP_MARK), "").map_err(fs_err)?;
     Ok(temp_dir)
 }
 
@@ -180,6 +181,11 @@ fn get_attributes(path: &Path) -> Option<u32> {
 fn set_attributes(path: &Path, attrs: u32) {
     let w = wide(&path.to_string_lossy());
     unsafe { SetFileAttributesW(w.as_ptr(), attrs) };
+}
+
+/// Damit sich ein Ordner löschen lässt, den [`apply_folder_icon`] markiert hat.
+pub fn clear_attributes(folder: &Path) {
+    set_attributes(folder, FILE_ATTRIBUTE_NORMAL);
 }
 
 /// Gibt dem Ordner im Explorer das Symbol der Anwendung. Der Verweis ist relativ
@@ -234,8 +240,9 @@ fn finish_install(
         let _ = fs::remove_dir_all(&near);
     })?;
     if spec.channel.is_none() {
-        let exe = spec.exe_path(root);
-        apply_folder_icon(root, &exe.strip_prefix(root).unwrap_or(&exe).to_string_lossy());
+        let (exe, starter) = (spec.exe_path(root), crate::moving::symbol(spec.folder_name));
+        let icon = if root.join(&starter).is_file() { starter } else { exe.strip_prefix(root).unwrap_or(&exe).to_string_lossy().into_owned() };
+        apply_folder_icon(root, &icon);
     }
     Ok(())
 }
@@ -266,7 +273,7 @@ fn disable_self_update(dir: &Path) -> Result<()> {
 /// Die Installation steht da schon, deshalb nur Warnungen. Auch nach einer Sprachwahl nötig: ältere Starter
 /// kennen sie nicht.
 pub fn renew_starters(spec: &AppSpec, root: &Path) -> Vec<String> {
-    let source = root.parent().unwrap_or(root).join("Bin").join("Starter");
+    let source = office::places::base(root).join("Bin").join("Starter");
     let mut warnings = Vec::new();
     for name in spec.starters {
         let (from, to) = (source.join(name), root.join(name));

@@ -4,6 +4,7 @@
 use super::editor::{Change, Editor, Topic};
 use super::format::shorten_path;
 use super::guest::{GuestRow, Program};
+use super::integrate::{self, Icons, IntegrateDialog, Moved};
 use super::model::{Line, Model, Notice, Row};
 use super::rows::{Action, Light, RowView};
 use super::settings::Settings;
@@ -13,7 +14,7 @@ use crate::sources::{Changes, Overrides};
 use crate::spec::AppSpec;
 use egui::{pos2, vec2, Align, Align2, Layout, Rect, RichText, Sense, Stroke, TextureHandle, Ui};
 use frameject::about::{About, Facts};
-use frameject::dialog::Message;
+use frameject::dialog::{Answer, Message};
 use frameject::i18n::{self, t, tf, Lang};
 use frameject::look::Art;
 use frameject::menu::{self, hamburger, item, Item};
@@ -24,6 +25,7 @@ use frameject::titlebar::TitleBar;
 use frameject::ui::{icon_button, icon_button_w, name_button, paint_mark, Mark};
 use frameject::{dialog, fonts, placement, view};
 use std::path::PathBuf;
+use std::sync::mpsc::{channel, Receiver};
 
 pub const NAME: &str = "Portaject";
 const ROW_H: f32 = 30.0;
@@ -62,9 +64,16 @@ pub struct App {
     message: Option<Message>,
     /// Offenes Fenster "Downloadquellen" oder "Ordner"
     editor: Option<Editor>,
+    integrate: Option<IntegrateDialog>,
+    /// Verknüpfungen, die nach einem Umzug des Ordners ins Leere zeigen: die Suche, dann die Frage
+    searching: Option<Receiver<Moved>>,
+    /// Meldet nur, was beim Umstellen schiefging
+    repairing: Option<Receiver<String>>,
+    moved: Option<(Message, Moved)>,
     /// Programmsymbole der Zeilen
     icons: Vec<TextureHandle>,
     guest_icons: Vec<TextureHandle>,
+    own_icon: TextureHandle,
     /// Für Fotos vom Ende der Liste
     at_end: bool,
     shot: Option<Shot>,
@@ -239,8 +248,14 @@ impl Cells {
     }
 }
 
+/// Symbol einer Anwendung in voller Größe.
+pub fn image_of(key: &str) -> egui::IconData {
+    let img = image::load_from_memory(app_icon(key)).map(|i| i.to_rgba8()).unwrap_or_default();
+    egui::IconData { width: img.width(), height: img.height(), rgba: img.into_raw() }
+}
+
 /// Einzeiliger Text in `r`, gekürzt, falls er nicht passt.
-fn line(ui: &Ui, r: Rect, align: Align2, text: &str, font: egui::FontId, color: egui::Color32) {
+pub fn line(ui: &Ui, r: Rect, align: Align2, text: &str, font: egui::FontId, color: egui::Color32) {
     ui.painter().with_clip_rect(r).text(align.pos_in_rect(&r), align, text, font, color);
 }
 
@@ -251,12 +266,14 @@ impl App {
             Some(row) if model.single => (row.spec.app_title.to_string(), row.spec.key),
             _ => (NAME.to_string(), "uebersicht"),
         };
-        let texture = |key: &str| {
+        let small = |key: &str, i: egui::IconData| {
             let size = (18.0 * ctx.pixels_per_point()).round() as u32;
-            let img = image::load_from_memory(app_icon(key)).map(|i| i.to_rgba8()).unwrap_or_default();
+            let img = image::RgbaImage::from_raw(i.width, i.height, i.rgba).unwrap_or_default();
             let img = image::imageops::resize(&img, size, size, image::imageops::FilterType::Lanczos3);
             ctx.load_texture(key, egui::ColorImage::from_rgba_unmultiplied([size as usize; 2], img.as_raw()), egui::TextureOptions::LINEAR)
         };
+        let texture = |key: &str| small(key, image_of(key));
+        let own_icon = small("portaject", icon.clone());
         let icons = model.rows.iter().map(|row| texture(row.spec.key)).collect();
         let guest_icons = model.guests.iter().map(|row| texture(row.guest.key())).collect();
         App {
@@ -274,8 +291,13 @@ impl App {
             open_menu: false,
             message: None,
             editor: None,
+            integrate: None,
+            searching: None,
+            repairing: None,
+            moved: None,
             icons,
             guest_icons,
+            own_icon,
             at_end: false,
             shot,
         }
@@ -305,6 +327,7 @@ impl App {
                     e.select(super::arg("--zeile").parse().unwrap_or(1));
                 }
             }
+            "einbinden" => self.integrate = Some(IntegrateDialog::new(&self.model, &self.root)),
             "fehler" => self.model.notices.push_back(Notice { error: true, text: t("Opera:\n\nDie Prüfsumme der heruntergeladenen Datei stimmt nicht.", "Opera:\n\nThe checksum of the downloaded file does not match.").into() }),
             "beenden" => self.message = Some(Message::info(self.title.as_str(), busy_text()).icon(Art::Warning)),
             _ => {}
@@ -313,6 +336,21 @@ impl App {
 
     pub fn say(&mut self, text: String) {
         self.message = Some(Message::error(self.title.as_str(), text));
+    }
+
+    /// Wurde der Ordner verschoben, zeigen seine Verknüpfungen noch auf den alten.
+    pub fn look_after_move(&mut self, ctx: &egui::Context) {
+        let (tx, rx) = channel();
+        let (moved, wake) = (Moved::new(&self.model, &self.root), ctx.clone());
+        std::thread::spawn(move || {
+            moved.remove_strays();
+            moved.renew_ids();
+            if moved.any() {
+                let _ = tx.send(moved);
+                wake.request_repaint();
+            }
+        });
+        self.searching = Some(rx);
     }
 
     fn open_editor(&mut self, topic: Topic) {
@@ -346,7 +384,7 @@ impl App {
     }
 
     fn modal_open(&self) -> bool {
-        self.show_about || self.editor.is_some() || self.message.is_some() || !self.model.notices.is_empty()
+        self.show_about || self.editor.is_some() || self.integrate.is_some() || self.moved.is_some() || self.message.is_some() || !self.model.notices.is_empty()
     }
 
     // -- Menü
@@ -371,6 +409,9 @@ impl App {
             if Item::new(topic.art(), topic.title()).why(wait).show(ui) {
                 self.open_editor(topic);
             }
+        }
+        if Item::new(Art::AppWindow, integrate::title()).why(wait).show(ui) {
+            self.integrate = Some(IntegrateDialog::new(&self.model, &self.root));
         }
         ui.separator();
         if item(ui, Art::Info, t("Über Portaject", "About Portaject")) {
@@ -586,25 +627,65 @@ impl App {
         if let Some(mut editor) = self.editor.take() {
             let mut open = true;
             let mut tree = TreeWidth::saved(self.settings.tree);
-            let change = editor.show(ctx, &mut open, &self.icons, &mut tree);
+            let change = editor.show(ctx, &mut open, &self.icons, self.guest_icons.first(), &mut tree);
             self.settings.tree = tree.own;
             if tree.changed {
                 self.save();
             }
             let applied = change.is_some();
             let saved = match change {
-                Some(Change::Sources(new)) => self.save_sources(new),
-                Some(Change::Folders(new)) => self.model.set_folders(&new),
+                Some(Change::Sources(new, office)) => (new.is_empty() || self.save_sources(new)) && office.is_none_or(|url| self.model.set_guest_url(url)),
+                Some(Change::Folders(mains, new)) => {
+                    // Erst die Hauptordner, die übrigen Angaben stehen darin
+                    let saved = self.model.set_mains(&mains) && self.model.set_folders(&new);
+                    self.look_after_move(ctx);
+                    saved
+                }
                 Some(Change::Languages(new)) => self.model.set_languages(&new),
                 None => true,
             };
             if applied && saved {
                 editor.saved();
+            } else if applied {
+                editor.partly_saved(&self.model);
             }
             // Nach einem Fehler offen lassen, sonst wären die Eingaben weg
             open |= !saved;
             if open {
                 self.editor = Some(editor);
+            }
+        }
+        if let Some(mut d) = self.integrate.take() {
+            let mut open = true;
+            d.show(ctx, &mut open, &self.model, &Icons { own: &self.own_icon, apps: &self.icons, guests: &self.guest_icons });
+            if open {
+                self.integrate = Some(d);
+            }
+        }
+        if let Some(moved) = self.searching.as_ref().and_then(|s| s.try_recv().ok()) {
+            let text = t(
+                "Verknüpfungen oder Dateitypen zeigen noch auf einen Ordner, den es nicht mehr gibt.\n\nAuf diesen Ordner umstellen?",
+                "Shortcuts or file types still point to a folder that no longer exists.\n\nPoint them to this folder?",
+            );
+            self.moved = Some((Message::ask(self.title.as_str(), text), moved));
+        }
+        if let Some(text) = self.repairing.as_ref().and_then(|r| r.try_recv().ok()) {
+            self.say(text);
+        }
+        if let Some((message, moved)) = self.moved.take_if(|_| self.message.is_none()) {
+            match message.show(ctx) {
+                None => self.moved = Some((message, moved)),
+                Some(Answer::Yes) => {
+                    let ((tx, rx), wake) = (channel(), ctx.clone());
+                    std::thread::spawn(move || {
+                        if let Err(e) = moved.repair() {
+                            let _ = tx.send(e.0);
+                            wake.request_repaint();
+                        }
+                    });
+                    self.repairing = Some(rx);
+                }
+                Some(Answer::No) => {}
             }
         }
         if self.message.is_none() {

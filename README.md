@@ -3,7 +3,7 @@
 [Deutsch](README.de.md)
 
 Portaject downloads portable copies of browsers, Thunderbird and LibreOffice, starts them and keeps them up to date, including beta, nightly
-and other channels if you want them. Everything stays in one folder: nothing is installed into Windows, no admin rights are
+and other channels if you want them. By default everything stays in one folder: nothing is installed into Windows, no admin rights are
 needed, and you can move the folder or take it with you on a USB drive.
 
 ![Overview with channels unfolded](docs/screenshots/en/overview.png)
@@ -23,13 +23,13 @@ You need 64-bit Windows 10 or 11.
    contains the folder `Portaject`. Do not use `C:\Program Files`, write access is missing there.
 2. Start `Portaject.exe` and click `Install` next to the applications you want.
 3. To start a browser, use `Start` in the overview or the `... Portable.exe` in the folder of the application. It passes on all
-   arguments and addresses and is a suitable target for shortcuts. LibreOffice needs none, the window creates its shortcuts under
-   "Integrate into Windows".
+   arguments and addresses. Shortcuts are created under [Integrate into Windows](#integrate-into-windows).
 
 The executables are not signed, so Windows may show a warning on the first start. The checksums are listed with every release.
 
 **Updating Portaject itself:** copy everything from the folder `Portaject` in the new package into your existing program folder,
-whatever yours is called, and let it replace the files. Profiles, installations and settings are not touched.
+whatever yours is called, and let it replace the files. If you use main folders of your own, start `Portaject.exe` once afterwards, it
+takes the new starters and updaters there. Profiles, installations and settings are not touched.
 
 **Coming from PBUject** (the name up to 2.4.2): the same way, your folder may stay `Browser`. Then start `Portaject.exe`, it takes over
 the settings. You can delete the old `PBUject.exe`, a shortcut to it has to be created again.
@@ -66,11 +66,18 @@ The menu behind the three lines next to the icon holds themes (light and dark), 
 
 - **Browser language:** per application and channel, see below.
 - **Download sources:** the addresses and IDs Portaject uses to ask for new versions. If a maker changes something, you can
-  adjust it here. "Check" shows what the values return, "Default" resets them.
-- **Folders:** app folder and profile folder per application and channel. Nothing is moved. The app folder is replaced
-  completely with every update, so Portaject only accepts an empty one or one that already contains this application.
+  adjust it here. "Check" shows what the values return, "Default" resets them. For LibreOffice it is the same
+  value as under "Download source" in its own window.
+- **Folders:** the main folder per application, for example `D:\Internet\Brave_portable`. Starters, updater, app and profile are kept
+  there. App folder and profile folder can also be set for each channel. LibreOffice only has a main folder. Portaject takes starters,
+  updater and settings along, but does not move the installation or the profile. If the old folder is empty afterwards, it is removed: if its
+  starter was your default browser, choose the new one in Windows again. The app folder is replaced completely with every update, so
+  Portaject only installs into an empty one or one that already contains this application.
+- **Integrate into Windows:** start menu, desktop and taskbar, see below.
 
 ![Download sources window](docs/screenshots/en/download-sources.png)
+
+![Folders window](docs/screenshots/en/folders.png)
 
 ### Language
 
@@ -89,6 +96,22 @@ Every application also has its own updater in its folder (`Portable <App> Update
 its channels. This way you can pass on a single folder without the rest.
 
 ![Updater for Edge with an update available](docs/screenshots/en/single-updater.png)
+
+### Integrate into Windows
+
+Optional, only for your user account and without admin rights. For every installed application and channel, and for Portaject itself, you
+choose:
+
+- **Start menu and desktop:** a tick creates the shortcut right away, unticking removes it. In the start menu everything is in the
+  folder `Portaject`. The names carry an addition, for example `Firefox (Portaject)`, so that you can tell them from an installed copy.
+- **Taskbar:** `Pin` lets Windows ask, once for each application. `Pin all` goes through them one after the other, closing the
+  small window ends it. Unpin by right-clicking the icon. Not every version of Windows offers this.
+  Opera, Chromium, Ungoogled Chromium and Iron show a second icon while they are running.
+
+![Integrate into Windows window](docs/screenshots/en/integrate.png)
+
+All shortcuts lead to the starter, so the portable profile is always used. If you move the folder, Portaject offers to update
+them at the next start, only the icons in the taskbar have to be pinned again. Untick everything before you delete the folder.
 
 ## LibreOffice
 
@@ -128,11 +151,10 @@ documents with formulas lose them when saved, including Word files.
 Always the latest, release candidates too, or stay with a branch such as 26.2. Going back to an older version is possible:
 Portaject asks first and copies the profile to `Profile <old version>`.
 
-### Integrate into Windows
+### File types
 
-Optional, only for your user account and removable at any time: shortcuts on the desktop and in the start menu, LibreOffice as a
-choice for office documents, and pinning to the taskbar. If you move the folder, the window offers to update the shortcuts and
-file types. Untick everything there before you delete the folder.
+The window of LibreOffice also has "Integrate into Windows", with the same shortcuts and one more tick: LibreOffice as a choice for office
+documents. It works like the others and can be removed at any time.
 
 ### Coming from Liboject
 
@@ -149,7 +171,7 @@ Liboject is now part of Portaject. No new download is needed:
 ```
 Portaject\
 ├── Portaject.exe               one window for everything
-├── Portaject.json              appearance, language, window positions, changed download sources
+├── Portaject.json              appearance, language, window positions, changed download sources and main folders
 ├── Bin\
 │   ├── 7zr.exe                 unpacker, used by all
 │   └── Starter\                starters of the channels, copied to the folder during installation
@@ -176,7 +198,8 @@ Portaject\
 └── Chrome\  Chromium\  Ungoogled Chromium\  Iron\  Edge\  Opera\  Vivaldi\  Firefox\  LibreWolf\  Waterfox\  Zen\  Thunderbird\   (same layout)
 ```
 
-All paths are derived from the program folder at startup, the drive letter does not matter.
+All paths are derived from the program folder at startup, the drive letter does not matter. This also applies to main
+folders of your own on the same drive. They also contain `portaject-ordner.json`, the way back to Portaject.
 
 **Back up** only the `Profile` folders: bookmarks, settings, extensions, and for Thunderbird the accounts including local mail, for LibreOffice
 templates and your own dictionaries.
@@ -211,8 +234,11 @@ Created on the first start, for a channel as `launcher <channel>.json`:
   set up. Opera has no reliable switch for it: if it updates itself, Portaject shows the old version until its own next installation.
 - **Network:** The proxy and the certificate store of Windows are used.
 - **Interrupted installation:** If the replacement is cut off halfway, Portaject restores the previous state at the next start.
-- **Outside the folder** Portaject only writes what is ticked under "Integrate into Windows", and after a crash a report to
+- **Outside the folder** Portaject only writes to the folders you chose under "Folders", what you choose under "Integrate into Windows" (pinning also creates the entry in the start menu), and after a crash a report to
   `%LOCALAPPDATA%\Portaject`. The browsers themselves leave a few entries of their own in the registry and in your user folder.
+- **Shortcuts of the browsers:** Firefox, Waterfox and Zen put shortcuts into the start menu on their own that open them without the portable
+  profile. Portaject turns that off and removes the ones that point to its folder.
+- **LibreWolf** needs the Microsoft Visual C++ Redistributable. If it is missing, Windows reports a missing `MSVCP140.dll`.
 - **All sources** with addresses, IDs and checksums are listed in [docs/kanaele.md](docs/kanaele.md), those for LibreOffice in
   [docs/libreoffice.md](docs/libreoffice.md) (both in German).
 

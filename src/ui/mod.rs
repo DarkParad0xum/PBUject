@@ -1,12 +1,13 @@
 //! Oberfläche aus Frameject (`vendor/frameject`), gemeinsam für die Übersicht und die Einzel-Updater.
 //!
-//! Bildschirmfoto mit Beispieldaten, ohne Netz: `--screenshot <png> [--dialog ueber|theme|menue|fehler|beenden|quellen|ordner|sprache|browsersprache|unten]
+//! Bildschirmfoto mit Beispieldaten, ohne Netz: `--screenshot <png> [--dialog ueber|theme|menue|fehler|beenden|quellen|ordner|sprache|browsersprache|einbinden|unten]
 //! [--stand laden|download|aktuell|offen|sprache] [--zeile <n>] [--set "modus=Dark;theme=nord;schrift=Segoe UI;verlauf=nein;sprache=en-US"]`.
 
 mod app;
 mod editor;
 mod format;
 mod guest;
+mod integrate;
 mod model;
 mod rows;
 mod settings;
@@ -60,10 +61,15 @@ pub fn run(spec: Option<&'static AppSpec>) -> i32 {
     let shot = Shot::from_args();
     let crashes = crash_dir();
     frameject::crash::install(concat!("Portaject ", env!("CARGO_PKG_VERSION")), &crashes);
-    let root = if shot.is_some() { PathBuf::from(if spec.is_some() { r"D:\Portaject\Edge" } else { r"D:\Portaject" }) } else { app_root() };
+    let root = if shot.is_some() { PathBuf::from(if spec.is_some() { r"D:\Portaject\Edge" } else { r"D:\Portaject" }) } else {
+        spec.map_or_else(app_root, |s| office::places::from_program(app_root(), s.folder_name))
+    };
     let mut file = language::settings_file(&root, spec.is_some());
     if shot.is_none() {
         file = language::take_over(file, crate::install::renew_all_starters);
+        if spec.is_none() && !std::env::args().any(|a| a == "--pin") {
+            crate::moving::settle_soon(&root);
+        }
     }
     let mut settings = if shot.is_some() { Settings::default() } else { Settings::load(&file, spec.map_or("uebersicht", |s| s.key)) };
     for (name, value) in arg("--set").split(';').filter_map(|p| p.split_once('=')) {
@@ -72,6 +78,9 @@ pub fn run(spec: Option<&'static AppSpec>) -> i32 {
     // Fotos sollen auf jedem Rechner gleich aussehen
     let windows = if shot.is_some() { "de-DE".into() } else { language::windows() };
     frameject::i18n::set_lang(language::ui_language(settings.language, &windows));
+    if std::env::args().any(|a| a == "--pin") {
+        return integrate::run_pin(&arg("--pin"), spec, &root, settings, shot);
+    }
     let title = spec.map_or(app::NAME, |s| s.app_title);
     let options = WindowOptions {
         title: title.into(),
@@ -114,6 +123,9 @@ pub fn run(spec: Option<&'static AppSpec>) -> i32 {
             app.open(ctx, &arg("--dialog"));
         } else if let Some(c) = frameject::crash::take(&crashes).pop() {
             app.say(tf("Beim letzten Mal ist ein Fehler aufgetreten. Bericht: {}", "An error occurred last time. Report: {}", &[&c.path.display().to_string()]));
+        }
+        if !demo {
+            app.look_after_move(ctx);
         }
         Box::new(app)
     });

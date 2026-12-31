@@ -1,4 +1,4 @@
-//! Verknüpfungen auf dem Desktop und im Startmenü.
+//! Verknüpfungen auf dem Desktop und im Startmenü, für LibreOffice und über `Entry` für jede andere Anwendung.
 
 use super::{former_status, status, Status, FORMER, NAME};
 use crate::error::{PortableError, Result};
@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use windows::core::{Interface, HSTRING};
 use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
-use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, STGM_READ};
+use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, STGM_READ, STGM_READWRITE};
 use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
 use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Programs, IShellLinkW, SHGetKnownFolderPath, ShellLink, KF_FLAG_DEFAULT};
 
@@ -21,6 +21,83 @@ pub(super) fn win_err(e: windows::core::Error) -> PortableError {
     PortableError(format!("{} (0x{:08X})", e.message(), e.code().0))
 }
 
+/// Eine einzelne Verknüpfung.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Entry {
+    /// Dateiname ohne `.lnk`, so steht sie im Startmenü
+    pub name: String,
+    pub exe: PathBuf,
+    /// Darin startet sie
+    pub dir: PathBuf,
+    /// Unter dieser Kennung gruppiert Windows die Fenster in der Taskleiste. Ohne sie lässt sich nichts anheften.
+    pub app_id: Option<String>,
+}
+
+impl Entry {
+    /// `Firefox (Portaject)`: so ist es in der Suche von Windows nicht mit einem installierten zu verwechseln.
+    pub fn new(title: &str, exe: PathBuf, dir: &Path, app_id: String) -> Entry {
+        Entry { name: labeled(title, NAME), exe, dir: dir.into(), app_id: Some(app_id) }
+    }
+
+    pub fn of(p: Program, root: &Path) -> Entry {
+        Entry::new(p.title(), p.exe(root), root, p.app_id())
+    }
+
+    fn file(&self, dir: &Path) -> PathBuf {
+        dir.join(format!("{}.lnk", self.name))
+    }
+
+    fn status(&self, dir: &Path) -> Status {
+        status(read_link(&self.file(dir)).as_deref(), &self.exe)
+    }
+
+    fn set(&self, dir: &Path, on: bool) -> Result<()> {
+        if on {
+            let file = self.file(dir);
+            let have = self.status(dir);
+            if have == Status::On && read(&file).is_some_and(|f| self.app_id.as_ref().is_none_or(|id| *id == f.app_id)) {
+                return Ok(());
+            }
+            std::fs::create_dir_all(dir)?;
+            write_link(&file, self, have != Status::Off)?;
+        } else if self.status(dir) != Status::Off {
+            // Verknüpfungen einer anderen Kopie bleiben
+            std::fs::remove_file(self.file(dir))?;
+        }
+        Ok(())
+    }
+}
+
+fn labeled(title: &str, name: &str) -> String {
+    format!("{title} ({name})")
+}
+
+/// Ordner der Verknüpfungen von Portaject.
+fn folder(place: Place) -> Result<PathBuf> {
+    let base = base(place)?;
+    Ok(if place == Place::StartMenu { base.join(NAME) } else { base })
+}
+
+pub fn entry_status(place: Place, e: &Entry) -> Status {
+    folder(place).map_or(Status::Off, |dir| e.status(&dir))
+}
+
+pub fn set_entry(place: Place, e: &Entry, on: bool) -> Result<()> {
+    let dir = folder(place)?;
+    let result = e.set(&dir, on);
+    if place == Place::StartMenu {
+        let _ = std::fs::remove_dir(&dir);
+    }
+    result
+}
+
+/// Ziele aller Verknüpfungen, die an der Taskleiste hängen, in Kleinbuchstaben. Windows legt sie dort selbst ab.
+pub fn pinned() -> std::collections::BTreeSet<String> {
+    let dir = std::env::var_os("APPDATA").map(|a| Path::new(&a).join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"));
+    let files = dir.and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten();
+    files.filter_map(|f| read_link(&f.path())).map(|p| p.to_string_lossy().to_lowercase()).collect()
+}
+
 /// Wo die Verknüpfungen liegen und wie sie heißen.
 struct Spot {
     dir: PathBuf,
@@ -29,7 +106,7 @@ struct Spot {
 
 impl Spot {
     fn link(&self, p: Program) -> PathBuf {
-        self.dir.join(format!("{} ({}).lnk", p.title(), self.name))
+        self.dir.join(format!("{}.lnk", labeled(p.title(), self.name)))
     }
 
     fn status(&self, p: Program, root: &Path) -> Status {
@@ -65,18 +142,23 @@ fn start_com() {
     }
 }
 
-fn write_link(file: &Path, p: Program, root: &Path) -> Result<()> {
-    let exe = p.exe(root);
+/// `keep`: ändert nur Ziel und Kennung, Argumente, Symbol und Tastenkürzel des Benutzers bleiben.
+fn write_link(file: &Path, e: &Entry, keep: bool) -> Result<()> {
     let write = || -> windows::core::Result<()> {
         // SAFETY: COM läuft in diesem Faden, alle Texte leben über die Aufrufe hinaus.
         unsafe {
             let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
-            link.SetPath(&HSTRING::from(exe.as_os_str()))?;
-            link.SetWorkingDirectory(&HSTRING::from(root.as_os_str()))?;
+            if keep {
+                link.cast::<IPersistFile>()?.Load(&HSTRING::from(file.as_os_str()), STGM_READWRITE)?;
+            }
+            link.SetPath(&HSTRING::from(e.exe.as_os_str()))?;
+            link.SetWorkingDirectory(&HSTRING::from(e.dir.as_os_str()))?;
             // Mit der Kennung hängt das Fenster später am selben Symbol
-            let store: IPropertyStore = link.cast()?;
-            store.SetValue(&PKEY_AppUserModel_ID, &PROPVARIANT::from(p.app_id().as_str()))?;
-            store.Commit()?;
+            if let Some(id) = &e.app_id {
+                let store: IPropertyStore = link.cast()?;
+                store.SetValue(&PKEY_AppUserModel_ID, &PROPVARIANT::from(id.as_str()))?;
+                store.Commit()?;
+            }
             link.cast::<IPersistFile>()?.Save(&HSTRING::from(file.as_os_str()), true)
         }
     };
@@ -84,24 +166,53 @@ fn write_link(file: &Path, p: Program, root: &Path) -> Result<()> {
     write().map_err(win_err)
 }
 
-/// Ziel einer vorhandenen Verknüpfung.
-fn read_link(file: &Path) -> Option<PathBuf> {
+/// Inhalt einer vorhandenen Verknüpfung.
+pub struct Found {
+    pub exe: PathBuf,
+    pub args: String,
+    pub app_id: String,
+}
+
+fn read(file: &Path) -> Option<Found> {
     if !file.is_file() {
         return None;
     }
     start_com();
-    let read = || -> windows::core::Result<PathBuf> {
+    let text = |buf: &[u16]| String::from_utf16_lossy(&buf[..buf.iter().position(|c| *c == 0).unwrap_or(buf.len())]);
+    let read = || -> windows::core::Result<Found> {
         // SAFETY: wie oben, der Puffer hat Platz für einen langen Pfad.
         unsafe {
             let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
             link.cast::<IPersistFile>()?.Load(&HSTRING::from(file.as_os_str()), STGM_READ)?;
             let mut buf = [0u16; 1024];
             link.GetPath(&mut buf, std::ptr::null_mut(), 0)?;
-            let end = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
-            Ok(PathBuf::from(String::from_utf16_lossy(&buf[..end])))
+            let exe = text(&buf).into();
+            link.GetArguments(&mut buf)?;
+            let app_id = link.cast::<IPropertyStore>()?.GetValue(&PKEY_AppUserModel_ID)?.to_string();
+            Ok(Found { exe, args: text(&buf), app_id })
         }
     };
     read().ok()
+}
+
+/// Ziel einer vorhandenen Verknüpfung.
+fn read_link(file: &Path) -> Option<PathBuf> {
+    read(file).map(|f| f.exe)
+}
+
+/// Entfernt Verknüpfungen, die ein Browser von sich aus direkt ins Startmenü gelegt hat, nicht in einen Ordner darin.
+pub fn remove_strays(stray: impl Fn(&Found) -> bool) {
+    if let Ok(dir) = base(Place::StartMenu) {
+        remove_strays_in(&dir, stray);
+    }
+}
+
+fn remove_strays_in(dir: &Path, stray: impl Fn(&Found) -> bool) {
+    for file in std::fs::read_dir(dir).into_iter().flatten().flatten().map(|f| f.path()) {
+        if file.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) && read(&file).is_some_and(|f| stray(&f)) {
+            let _ = std::fs::remove_file(file);
+        }
+    }
 }
 
 fn state_in([now, former]: &[Spot; 2], root: &Path) -> Status {
@@ -129,28 +240,27 @@ fn drop_former(former: &Spot, p: Program, root: &Path) -> Result<bool> {
 fn repair_in([now, former]: &[Spot; 2], root: &Path) -> Result<()> {
     for p in Program::MAIN {
         if former.status(p, root) == Status::Moved || now.status(p, root) == Status::Moved {
-            std::fs::create_dir_all(&now.dir)?;
-            write_link(&now.link(p), p, root)?;
+            Entry::of(p, root).set(&now.dir, true)?;
             drop_former(former, p, root)?;
         }
     }
     Ok(())
 }
 
-fn set_in([now, former]: &[Spot; 2], root: &Path, on: bool) -> Result<()> {
-    if on {
-        std::fs::create_dir_all(&now.dir)?;
+fn set_one_in([now, former]: &[Spot; 2], p: Program, root: &Path, on: bool) -> Result<()> {
+    Entry::of(p, root).set(&now.dir, on)?;
+    drop_former(former, p, root).map(drop)
+}
+
+fn set_in(spots: &[Spot; 2], root: &Path, on: bool) -> Result<()> {
+    Program::MAIN.into_iter().try_for_each(|p| set_one_in(spots, p, root, on))
+}
+
+fn one_in([now, former]: &[Spot; 2], p: Program, root: &Path) -> Status {
+    match (now.status(p, root), former.status(p, root)) {
+        (_, Status::Moved) => Status::Moved,
+        (s, _) => s,
     }
-    for p in Program::MAIN {
-        if on {
-            write_link(&now.link(p), p, root)?;
-        } else if now.status(p, root) != Status::Off {
-            // Verknüpfungen einer anderen Kopie bleiben
-            std::fs::remove_file(now.link(p))?;
-        }
-        drop_former(former, p, root)?;
-    }
-    Ok(())
 }
 
 /// Leere Ordner im Startmenü bleiben nicht zurück.
@@ -173,6 +283,18 @@ pub fn set(place: Place, root: &Path, on: bool) -> Result<()> {
     result
 }
 
+/// Stand und Haken für ein einzelnes Programm.
+pub fn program_status(place: Place, p: Program, root: &Path) -> Status {
+    base(place).map_or(Status::Off, |b| one_in(&spots(place, &b), p, root))
+}
+
+pub fn set_program(place: Place, p: Program, root: &Path, on: bool) -> Result<()> {
+    let spots = spots(place, &base(place)?);
+    let result = set_one_in(&spots, p, root, on);
+    tidy(place, &spots);
+    result
+}
+
 pub fn repair(place: Place, root: &Path) -> Result<()> {
     let spots = spots(place, &base(place)?);
     let result = repair_in(&spots, root);
@@ -181,10 +303,8 @@ pub fn repair(place: Place, root: &Path) -> Result<()> {
 }
 
 /// Zum Anheften verlangt Windows einen Eintrag im Startmenü.
-pub fn ensure_in_start_menu(p: Program, root: &Path) -> Result<()> {
-    let [now, _] = spots(Place::StartMenu, &base(Place::StartMenu)?);
-    std::fs::create_dir_all(&now.dir)?;
-    write_link(&now.link(p), p, root)
+pub fn ensure_in_start_menu(e: &Entry) -> Result<()> {
+    set_entry(Place::StartMenu, e, true)
 }
 
 #[cfg(test)]
@@ -235,7 +355,7 @@ mod tests {
         let desk = spots(Place::Desktop, &dir);
         std::fs::create_dir_all(&dir).unwrap();
         // So bleibt es nach dem Anheften von Writer zurück
-        write_link(&desk[0].link(Program::Writer), Program::Writer, &old).unwrap();
+        write_link(&desk[0].link(Program::Writer), &Entry::of(Program::Writer, &old), false).unwrap();
         assert_eq!(state_in(&desk, &old), Status::Off);
         let new = base.join("neu");
         std::fs::rename(&old, &new).unwrap();
@@ -260,7 +380,7 @@ mod tests {
             let all = spots(place, &base.join(format!("Ort {n}")));
             std::fs::create_dir_all(&all[1].dir).unwrap();
             for p in [Program::Writer, Program::Draw] {
-                write_link(&all[1].link(p), p, &old).unwrap();
+                write_link(&all[1].link(p), &Entry::of(p, &old), false).unwrap();
             }
             let new = base.join(format!("LibreOffice {n}"));
             std::fs::rename(&old, &new).unwrap();
@@ -279,7 +399,7 @@ mod tests {
         let (old, new) = (root(&base, "Liboject"), root(&base, "LibreOffice"));
         let all = spots(Place::Desktop, &base.join("Desktop"));
         std::fs::create_dir_all(&all[1].dir).unwrap();
-        write_link(&all[1].link(Program::Calc), Program::Calc, &old).unwrap();
+        write_link(&all[1].link(Program::Calc), &Entry::of(Program::Calc, &old), false).unwrap();
         assert_eq!(state_in(&all, &new), Status::Off);
         repair_in(&all, &new).unwrap();
         set_in(&all, &new, true).unwrap();
@@ -289,11 +409,69 @@ mod tests {
     }
 
     #[test]
+    fn programs_one_by_one() {
+        let base = testdir("verknuepfung_je_programm");
+        let (root, old) = (root(&base, "LibreOffice"), root(&base, "Liboject"));
+        let all = spots(Place::StartMenu, &base.join("Start"));
+        set_one_in(&all, Program::Calc, &root, true).unwrap();
+        assert_eq!((names(&all[0].dir), one_in(&all, Program::Calc, &root), one_in(&all, Program::Draw, &root)), (vec!["Calc (Portaject).lnk".into()], Status::On, Status::Off));
+        // Ein Rest von Liboject zählt als verschoben und geht mit dem Haken weg
+        std::fs::create_dir_all(&all[1].dir).unwrap();
+        write_link(&all[1].link(Program::Draw), &Entry::of(Program::Draw, &old), false).unwrap();
+        std::fs::remove_dir_all(&old).unwrap();
+        assert_eq!(one_in(&all, Program::Draw, &root), Status::Moved);
+        for p in Program::MAIN {
+            set_one_in(&all, p, &root, false).unwrap();
+        }
+        assert_eq!((names(&all[0].dir).len(), names(&all[1].dir).len()), (0, 0));
+    }
+
+    #[test]
+    fn any_application() {
+        let base = testdir("verknuepfung_beliebig");
+        let (dir, app) = (base.join("Start"), base.join("Größe"));
+        std::fs::create_dir_all(&app).unwrap();
+        let e = |dir: &Path| Entry::new("Firefox", dir.join("Firefox Portable.exe"), dir, "x.y".into());
+        std::fs::write(&e(&app).exe, "x").unwrap();
+        e(&app).set(&dir, true).unwrap();
+        assert_eq!((names(&dir), e(&app).status(&dir)), (vec!["Firefox (Portaject).lnk".into()], Status::On));
+        // Eine andere Kopie lässt sie in Ruhe
+        assert_eq!(e(&base.join("zweite")).status(&dir), Status::Off);
+        e(&base.join("zweite")).set(&dir, false).unwrap();
+        assert_eq!(names(&dir).len(), 1);
+        let moved = base.join("woanders");
+        std::fs::rename(&app, &moved).unwrap();
+        assert_eq!(e(&moved).status(&dir), Status::Moved);
+        // Nachziehen lässt stehen, was der Benutzer daran geändert hat
+        let file = e(&app).file(&dir);
+        unsafe {
+            let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).unwrap();
+            link.cast::<IPersistFile>().unwrap().Load(&HSTRING::from(file.as_os_str()), STGM_READWRITE).unwrap();
+            link.SetArguments(&HSTRING::from("-P arbeit")).unwrap();
+            link.cast::<IPersistFile>().unwrap().Save(&HSTRING::from(file.as_os_str()), true).unwrap();
+        }
+        for id in ["x.y", "x.z"] {
+            Entry { app_id: Some(id.into()), ..e(&moved) }.set(&dir, true).unwrap();
+            let f = read(&file).unwrap();
+            assert_eq!((f.exe, f.args.as_str(), f.app_id.as_str()), (e(&moved).exe, "-P arbeit", id));
+        }
+        e(&moved).set(&dir, false).unwrap();
+        assert_eq!(names(&dir).len(), 0);
+        // Reste eines Browsers erkennt man an Ziel und Kennung
+        std::fs::write(dir.join("fremd.lnk"), "x").unwrap();
+        for id in ["AB12", "z"] {
+            write_link(&dir.join(format!("{id}.lnk")), &Entry { app_id: Some(id.into()), ..e(&moved) }, false).unwrap();
+        }
+        remove_strays_in(&dir, |f| f.exe == e(&moved).exe && f.args.is_empty() && f.app_id == "AB12");
+        assert_eq!(names(&dir), ["fremd.lnk", "z.lnk"]);
+    }
+
+    #[test]
     fn kennung_steht_in_der_verknuepfung() {
         let base = testdir("verknuepfung_kennung");
         let root = root(&base, "x");
         let file = base.join("w.lnk");
-        write_link(&file, Program::Writer, &root).unwrap();
+        write_link(&file, &Entry::of(Program::Writer, &root), false).unwrap();
         let bytes: Vec<u16> = std::fs::read(&file).unwrap().windows(2).map(|w| u16::from_le_bytes([w[0], w[1]])).collect();
         let id: Vec<u16> = "TheDocumentFoundation.LibreOffice.Writer".encode_utf16().collect();
         assert!(bytes.iter().step_by(1).enumerate().any(|(i, _)| id.iter().enumerate().all(|(k, c)| bytes.get(i + 2 * k) == Some(c))));

@@ -115,6 +115,7 @@ fn readable(text: &str) -> bool {
 
 /// Absichtlich in beiden Sprachen gleich. Datei und Anfang des Textes.
 const SAME: &[(&str, &str)] = &[
+    ("integrate/shortcuts.rs", "Microsoft\\Internet Explorer"),
     ("ui/app.rs", "LibreOffice Portable Updater"),
     ("parts.rs", "zu"),
     ("install.rs", "App"),

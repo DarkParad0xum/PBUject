@@ -80,6 +80,22 @@ pub fn normal_url(text: &str) -> Result<String> {
     Ok(format!("{}/", url.trim_end_matches('/')))
 }
 
+/// Leer und die eingebaute Adresse heißen: keine eigene.
+pub fn own_url(text: &str) -> Result<Option<String>> {
+    if text.trim().is_empty() {
+        return Ok(None);
+    }
+    normal_url(text).map(|u| Some(u).filter(|u| u != DEFAULT_URL))
+}
+
+/// Steht in beiden Fenstern, die die Quelle ändern.
+pub fn hint() -> &'static str {
+    t(
+        "Ordner mit den Versionen, aufgebaut wie der von The Document Foundation. Auch die Prüfsumme kommt von dort, nimm also nur eine Quelle, der du vertraust. Vorabversionen gibt es nur, wenn der Ordner stable heißt und testing daneben liegt.",
+        "Folder with the versions, laid out like the one of The Document Foundation. The checksum comes from there too, so only use a source you trust. Preview versions need a folder called stable with testing next to it.",
+    )
+}
+
 fn unreachable(e: PortableError) -> PortableError {
     PortableError(tf("Die Versionsliste ist nicht erreichbar:\n{}", "The version list cannot be reached:\n{}", &[&e.0]))
 }

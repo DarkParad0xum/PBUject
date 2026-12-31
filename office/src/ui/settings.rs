@@ -1,20 +1,19 @@
 //! Aussehen und Fensterplatz. Neben `Portaject.exe` gilt deren Datei mit, sonst `LibreOffice.json` neben der exe.
 
 use crate::json_out::{read_object as read, update_object};
+use crate::places::OVERVIEW;
 use frameject::i18n::{lang_setting, Lang};
 use frameject::placement::Place;
 use frameject::theme::{Choice, ThemeMode};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 
-/// Datei der Übersicht, dort hat jedes Fenster seinen Platz
-const OVERVIEW: &str = "Portaject.json";
 /// Name dieses Fensters darin
 const WINDOW: &str = "libreoffice";
 
 /// Woher Aussehen und Platz kommen, für LibreOffice im Ordner `root`.
 pub fn file(root: &Path) -> PathBuf {
-    root.parent().map(|p| p.join(OVERVIEW)).filter(|f| f.is_file()).unwrap_or_else(|| root.join(crate::config::FILE))
+    Some(crate::places::base(root).join(OVERVIEW)).filter(|f| f.is_file()).unwrap_or_else(|| root.join(crate::config::FILE))
 }
 
 #[derive(Clone, Debug, PartialEq)]

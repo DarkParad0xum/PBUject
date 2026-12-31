@@ -89,9 +89,9 @@ impl AppSpec {
         self.install_dir(root).join(self.exe_name)
     }
 
-    /// Ordner dieser Anwendung unterhalb des Programmordners.
+    /// Hauptordner dieser Anwendung, ohne eigenen Eintrag unterhalb von `base`.
     pub fn app_dir(&self, base: &Path) -> PathBuf {
-        base.join(self.folder_name)
+        office::places::root(base, self.folder_name)
     }
 }
 

@@ -33,7 +33,7 @@ fn messages_are_english() {
     // Ordner
     for app in ["", "C:\\", "."] {
         let own = folders::Folders { app: app.into(), ..folders::Folders::standard(&BRAVE) };
-        let all = [folders::Entry { spec: &BRAVE, root: root.clone(), folders: own }];
+        let all = [folders::Entry { folders: own, ..folders::Entry::new(&BRAVE, root.clone(), root.parent().unwrap()) }];
         seen.push(folders::problem(&all, 0).unwrap());
     }
     // Entpacken, Signatur, Installation

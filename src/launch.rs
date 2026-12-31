@@ -41,8 +41,8 @@ pub fn app_root() -> PathBuf {
 /// Startet die Anwendung losgelöst vom eigenen Prozess.
 pub fn launch(spec: &AppSpec, root: &Path, passthrough: &[OsString]) -> Result<()> {
     let command = build_command(spec, root, passthrough)?;
-    // Misslingt das, etwa auf einem schreibgeschützten Stick, startet der Browser in seiner bisherigen Sprache
-    let _ = language::write_policy(spec, root);
+    // Misslingt das, etwa auf einem schreibgeschützten Stick, startet der Browser wie bisher
+    let _ = crate::policy::write(spec, root);
     Command::new(&command[0])
         .args(&command[1..])
         .current_dir(root)

@@ -37,21 +37,21 @@ New-Item -ItemType Directory -Path $paket | Out-Null
 $privat = Get-ChildItem (Join-Path $root 'target\release') -Filter *.exe | Where-Object { [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($_.FullName)).Contains($env:USERPROFILE) }
 if ($privat) { throw "In diesen exe steht der Benutzerordner: $($privat.Name -join ', ')" }
 
-# 3. Die exe: Cargo-Name, Ordner (leer = oberste Ebene), Auslieferungsname, Programmdatei für das Ordnersymbol
+# 3. Die exe: Cargo-Name, Ordner (leer = oberste Ebene), Auslieferungsname. Der Starter gibt dem Ordner sein Symbol, schon vor der Installation
 $apps = @(
-    @{ Bin = 'launcher_brave';       Dir = 'Brave';       Exe = 'Brave Portable.exe';       Icon = 'brave.exe' },
-    @{ Bin = 'launcher_chrome';      Dir = 'Chrome';      Exe = 'Chrome Portable.exe';      Icon = 'chrome.exe' },
-    @{ Bin = 'launcher_chromium';    Dir = 'Chromium';    Exe = 'Chromium Portable.exe';    Icon = 'chrome.exe' },
-    @{ Bin = 'launcher_ungoogled';   Dir = 'Ungoogled Chromium'; Exe = 'Ungoogled Chromium Portable.exe'; Icon = 'chrome.exe' },
-    @{ Bin = 'launcher_iron';        Dir = 'Iron';        Exe = 'Iron Portable.exe';        Icon = 'chrome.exe' },
-    @{ Bin = 'launcher_edge';        Dir = 'Edge';        Exe = 'Edge Portable.exe';        Icon = 'msedge.exe' },
-    @{ Bin = 'launcher_opera';       Dir = 'Opera';       Exe = 'Opera Portable.exe';       Icon = 'opera.exe' },
-    @{ Bin = 'launcher_vivaldi';     Dir = 'Vivaldi';     Exe = 'Vivaldi Portable.exe';     Icon = 'vivaldi.exe' },
-    @{ Bin = 'launcher_firefox';     Dir = 'Firefox';     Exe = 'Firefox Portable.exe';     Icon = 'firefox.exe' },
-    @{ Bin = 'launcher_librewolf';   Dir = 'LibreWolf';   Exe = 'LibreWolf Portable.exe';   Icon = 'librewolf.exe' },
-    @{ Bin = 'launcher_waterfox';    Dir = 'Waterfox';    Exe = 'Waterfox Portable.exe';    Icon = 'waterfox.exe' },
-    @{ Bin = 'launcher_zen';         Dir = 'Zen';         Exe = 'Zen Portable.exe';         Icon = 'zen.exe' },
-    @{ Bin = 'launcher_thunderbird'; Dir = 'Thunderbird'; Exe = 'Thunderbird Portable.exe'; Icon = 'thunderbird.exe' }
+    @{ Bin = 'launcher_brave';       Dir = 'Brave';       Exe = 'Brave Portable.exe' },
+    @{ Bin = 'launcher_chrome';      Dir = 'Chrome';      Exe = 'Chrome Portable.exe' },
+    @{ Bin = 'launcher_chromium';    Dir = 'Chromium';    Exe = 'Chromium Portable.exe' },
+    @{ Bin = 'launcher_ungoogled';   Dir = 'Ungoogled Chromium'; Exe = 'Ungoogled Chromium Portable.exe' },
+    @{ Bin = 'launcher_iron';        Dir = 'Iron';        Exe = 'Iron Portable.exe' },
+    @{ Bin = 'launcher_edge';        Dir = 'Edge';        Exe = 'Edge Portable.exe' },
+    @{ Bin = 'launcher_opera';       Dir = 'Opera';       Exe = 'Opera Portable.exe' },
+    @{ Bin = 'launcher_vivaldi';     Dir = 'Vivaldi';     Exe = 'Vivaldi Portable.exe' },
+    @{ Bin = 'launcher_firefox';     Dir = 'Firefox';     Exe = 'Firefox Portable.exe' },
+    @{ Bin = 'launcher_librewolf';   Dir = 'LibreWolf';   Exe = 'LibreWolf Portable.exe' },
+    @{ Bin = 'launcher_waterfox';    Dir = 'Waterfox';    Exe = 'Waterfox Portable.exe' },
+    @{ Bin = 'launcher_zen';         Dir = 'Zen';         Exe = 'Zen Portable.exe' },
+    @{ Bin = 'launcher_thunderbird'; Dir = 'Thunderbird'; Exe = 'Thunderbird Portable.exe' }
 )
 $extra = @(
     @{ Bin = 'updater';             Dir = '';            Exe = 'Portaject.exe' },
@@ -69,7 +69,7 @@ $extra = @(
     @{ Bin = 'updater_zen';         Dir = 'Zen';         Exe = 'Portable Zen Updater.exe' },
     @{ Bin = 'updater_thunderbird'; Dir = 'Thunderbird'; Exe = 'Portable Thunderbird Updater.exe' },
     # Hat keinen Starter: swriter.exe und die anderen finden ihr Profil selbst
-    @{ Bin = 'updater_libreoffice'; Dir = 'LibreOffice'; Exe = 'Portable LibreOffice Updater.exe'; Icon = 'program\soffice.exe' }
+    @{ Bin = 'updater_libreoffice'; Dir = 'LibreOffice'; Exe = 'Portable LibreOffice Updater.exe'; NurHier = $true }
 )
 
 # Kommen erst mit der Installation in den Ordner der Anwendung, siehe AppSpec.starters
@@ -112,13 +112,13 @@ foreach ($a in $apps) {
     New-Item -ItemType Directory -Path $d | Out-Null
     Copy-Item (Join-Path $release "$($a.Bin).exe") (Join-Path $d $a.Exe)
     # Keine launcher.json: sie entsteht beim ersten Start, beim Entpacken über den Bestand setzte sie eigene Ordner zurück
-    Write-Text (Join-Path $d 'desktop.ini') "[.ShellClassInfo]`r`nIconResource=App\$($a.Icon),0`r`n"
+    Write-Text (Join-Path $d 'desktop.ini') "[.ShellClassInfo]`r`nIconResource=$($a.Exe),0`r`n"
 }
 foreach ($e in $extra) {
     $d = if ($e.Dir) { Join-Path $paket $e.Dir } else { $paket }
-    if ($e.Icon) {
+    if ($e.NurHier) {
         New-Item -ItemType Directory -Path $d | Out-Null
-        Write-Text (Join-Path $d 'desktop.ini') "[.ShellClassInfo]`r`nIconResource=App\$($e.Icon),0`r`n"
+        Write-Text (Join-Path $d 'desktop.ini') "[.ShellClassInfo]`r`nIconResource=$($e.Exe),0`r`n"
     }
     Copy-Item (Join-Path $release "$($e.Bin).exe") (Join-Path $d $e.Exe)
 }

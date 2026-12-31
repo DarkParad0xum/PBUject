@@ -102,6 +102,7 @@ fn dropped_json(d: &Dropped) -> Value {
 
 const DEFAULTS: &str = "voreinstellungen";
 const DROPPED: &str = "abgewaehlt";
+const URL: &str = "quelle";
 const KEEP: &str = "paket_behalten";
 const HELP: &str = "offline_hilfe";
 /// Statt eines Zweigs
@@ -188,7 +189,7 @@ pub fn load_wish(file: &Path) -> Wish {
             Some(b) if b.split('.').count() == 2 && b.bytes().all(|c| c.is_ascii_digit() || c == b'.') => Track::Branch(b.into()),
             _ => Track::Newest,
         },
-        url: text("quelle").and_then(|u| source::normal_url(u).ok()),
+        url: text(URL).and_then(|u| source::normal_url(u).ok()),
         keep_package: all.get(KEEP).and_then(Value::as_bool).unwrap_or_default(),
         offline_help: all.get(HELP).and_then(Value::as_bool).unwrap_or_default(),
     }
@@ -206,9 +207,19 @@ pub fn save_wish(file: &Path, w: &Wish) -> Result<()> {
             Track::Preview => Some(PREVIEW.to_string()),
             Track::Branch(b) => Some(b.clone()),
         };
-        for (name, value) in [("sprache", &w.language), ("zweig", &track), ("quelle", &w.url)] {
+        for (name, value) in [("sprache", &w.language), ("zweig", &track), (URL, &w.url)] {
             all.insert(name.into(), value.clone().into());
         }
+    })?)
+}
+
+/// Nur die Downloadquelle, für die Übersicht. Die übrige Auswahl bleibt stehen.
+pub fn save_url(root: &Path, url: Option<String>) -> Result<()> {
+    let file = root.join(FILE);
+    readable(&file)?;
+    std::fs::create_dir_all(root)?;
+    Ok(update_object(&file, |all| {
+        all.insert(URL.into(), url.into());
     })?)
 }
 

@@ -22,6 +22,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+# CityHash
+
+src/taskbar.rs contains CityHash64 by Geoff Pike and Jyrki Alakuijala, translated to Rust. Copyright (c) 2011 Google, Inc.,
+MIT License, the same text as above.
+
 # 7-Zip
 
 For unpacking, Bin\7zr.exe from 7-Zip by Igor Pavlov is included, unmodified, under the GNU LGPL. Source code and

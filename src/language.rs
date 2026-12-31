@@ -6,7 +6,7 @@
 
 use crate::config::{edit_config, read_config_quiet};
 use crate::error::Result;
-use crate::json_out::{read_object, update_object};
+use crate::json_out::read_object;
 use crate::sources::Kind;
 use crate::spec::{AppSpec, ProfileStyle};
 use frameject::i18n::{set_lang, Lang};
@@ -55,7 +55,7 @@ pub enum Support {
     Package,
     /// Alle Sprachen in einem Paket, gewählt beim Start
     Switch,
-    /// Alle Sprachen in einem Paket, gewählt über `policies.json`, siehe [`write_policy`]
+    /// Alle Sprachen in einem Paket, gewählt über `policies.json`, siehe [`crate::policy`]
     Policy,
     EnglishOnly,
 }
@@ -80,8 +80,8 @@ pub fn support(spec: &AppSpec) -> Support {
 /// eine Ebene höher, wenn es sie gibt. Solange [`take_over`] noch nicht lief, etwa beim ersten Start über einen
 /// Starter, ist es die Datei mit dem früheren Namen.
 pub fn settings_file(root: &Path, single: bool) -> PathBuf {
-    let shared = root.parent().filter(|_| single).filter(|p| is_base(p));
-    let file = shared.unwrap_or(root).join(FILE);
+    let shared = single.then(|| office::places::base(root)).filter(|p| is_base(p));
+    let file = shared.as_deref().unwrap_or(root).join(FILE);
     let former = file.with_file_name(FORMER);
     if !file.is_file() && former.is_file() { former } else { file }
 }
@@ -245,34 +245,6 @@ fn packages(spec: &AppSpec) -> &'static [&'static str] {
     }
 }
 
-/// Waterfox und Zen starten ohne Vorgabe englisch. Sie übernehmen die Sprache nur, wenn sich die Vorgabe geändert hat, wer sie
-/// im Browser selbst umstellt, behält also seine Wahl. Geschrieben wird vor jedem Start, denn der Programmordner wird bei jeder
-/// Aktualisierung ersetzt.
-pub fn write_policy(spec: &AppSpec, root: &Path) -> std::io::Result<()> {
-    if support(spec) != Support::Policy {
-        return Ok(());
-    }
-    let file = spec.install_dir(root).join("distribution").join("policies.json");
-    let want = serde_json::json!([for_package(spec, root)]);
-    let all = read_object(&file);
-    if all.get("policies").and_then(|p| p.get("RequestedLocales")) == Some(&want) {
-        return Ok(());
-    }
-    if all.is_empty() && file.exists() {
-        return Err(std::io::ErrorKind::InvalidData.into());
-    }
-    // Nur dieser eine Ordner: fehlt der Programmordner, wird er gerade ausgetauscht und darf nicht neu entstehen
-    let folder = spec.install_dir(root).join("distribution");
-    if !folder.is_dir() {
-        std::fs::create_dir(folder)?;
-    }
-    update_object(&file, |all| {
-        if let Some(rules) = all.entry("policies").or_insert_with(|| serde_json::json!({})).as_object_mut() {
-            rules.insert("RequestedLocales".into(), want);
-        }
-    })
-}
-
 /// Der Eintrag aus `list`, der zur Sprache von Windows am besten passt.
 pub fn closest<'a>(windows: &str, list: &[&'a str]) -> Option<&'a str> {
     let main = windows.split('-').next().unwrap_or_default();
@@ -330,6 +302,13 @@ mod tests {
     use super::*;
     use crate::apps::{BRAVE, FIREFOX as FIREFOX_SPEC, LIBREWOLF, THUNDERBIRD as THUNDERBIRD_SPEC, WATERFOX, ZEN as ZEN_SPEC};
     use crate::testutil::testdir;
+
+    #[test]
+    fn all_in_one_package() {
+        let root = testdir("language_policy");
+        assert_eq!((support(&WATERFOX), offered(&WATERFOX, &root).len(), offered(&ZEN_SPEC, &root).len()), (Support::Policy, 103, 41));
+        assert_eq!(package(&ZEN_SPEC, &Wanted::Windows, "de-AT"), "de");
+    }
 
     #[test]
     fn ui_follows_windows_until_chosen() {
@@ -395,37 +374,6 @@ mod tests {
         assert_eq!(own(&BRAVE, &root).as_deref(), Some("fr"));
         save(&BRAVE, &root, None).unwrap();
         assert_eq!(Value::Object(read_object(&file)), serde_json::json!({"user_data_dir": "Mein", "extra_args": ["-x"], "fremd": 7}));
-    }
-
-    #[test]
-    fn policy_carries_the_language() {
-        let base = testdir("language_policy");
-        let root = base.join("Zen");
-        let file = root.join("App/distribution/policies.json");
-        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(&file, r#"{"policies": {"DisableAppUpdate": true}}"#).unwrap();
-        std::fs::write(base.join(FILE), r#"{"ansicht": {"sprache": "de-DE"}}"#).unwrap();
-        let rules = || read_object(&file)["policies"].clone();
-        write_policy(&ZEN_SPEC, &root).unwrap();
-        assert_eq!(rules(), serde_json::json!({"DisableAppUpdate": true, "RequestedLocales": ["de"]}));
-        save(&ZEN_SPEC, &root, Some("fr")).unwrap();
-        write_policy(&ZEN_SPEC, &root).unwrap();
-        assert_eq!(rules()["RequestedLocales"], serde_json::json!(["fr"]));
-        // Unverändert heißt nicht anfassen
-        let before = std::fs::metadata(&file).unwrap().modified().unwrap();
-        write_policy(&ZEN_SPEC, &root).unwrap();
-        assert_eq!(std::fs::metadata(&file).unwrap().modified().unwrap(), before);
-        // Kaputtes wird nicht überschrieben
-        std::fs::write(&file, "kaputt").unwrap();
-        assert!(write_policy(&ZEN_SPEC, &root).is_err());
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "kaputt");
-        // Firefox hat je Sprache ein Paket, LibreWolf eigene Regeln
-        for spec in [&FIREFOX_SPEC, &LIBREWOLF, &BRAVE] {
-            write_policy(spec, &base.join("x")).unwrap();
-        }
-        assert!(write_policy(&ZEN_SPEC, &base.join("x")).is_err() && !base.join("x").exists(), "kein halber Programmordner");
-        assert_eq!((support(&WATERFOX), offered(&WATERFOX, &root).len(), offered(&ZEN_SPEC, &root).len()), (Support::Policy, 103, 41));
-        assert_eq!(package(&ZEN_SPEC, &Wanted::Windows, "de-AT"), "de");
     }
 
     #[test]

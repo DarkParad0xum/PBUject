@@ -9,6 +9,7 @@ use crate::error::{PortableError, Result};
 use crate::json_out::read_object;
 use crate::spec::AppSpec;
 use frameject::i18n::{t, tf};
+use office::places::{self, tidy};
 use serde_json::Value;
 use std::path::{Component, Path, PathBuf, Prefix};
 
@@ -36,7 +37,51 @@ impl Folders {
 pub struct Entry {
     pub spec: &'static AppSpec,
     pub root: PathBuf,
+    /// Ordner der Übersicht
+    pub base: PathBuf,
+    /// Hauptordner von LibreOffice, für alle tabu
+    pub guest: PathBuf,
+    /// Der Hauptordner ist selbst gewählt, dort kann schon etwas anderes liegen
+    pub chosen: bool,
     pub folders: Folders,
+}
+
+impl Entry {
+    pub fn new(spec: &'static AppSpec, root: PathBuf, base: &Path) -> Entry {
+        let mut e = Entry { spec, folders: load(spec, &root), root: PathBuf::new(), base: base.into(), guest: places::root(base, GUESTS[0]), chosen: false };
+        // Ein von Hand umbenannter Ordner steht nicht in der Datei, sein `App` gehörte schon immer uns
+        let listed = places::own(base, spec.folder_name).is_some() && places::same(&places::root(base, spec.folder_name), &root);
+        e.settle(root);
+        e.chosen &= listed;
+        e
+    }
+
+    /// Stellt den Hauptordner um, noch ohne ihn zu speichern.
+    pub fn settle(&mut self, root: PathBuf) {
+        self.chosen = parts(&root) != parts(&self.base.join(self.spec.folder_name));
+        self.root = root;
+    }
+}
+
+/// Hauptordner einer Anwendung, wie eingetragen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Main {
+    /// Standardordner neben der Übersicht
+    pub name: &'static str,
+    pub dir: String,
+}
+
+impl Main {
+    pub fn load(name: &'static str, base: &Path) -> Main {
+        let dir = places::own(base, name).unwrap_or_else(|| name.into());
+        // Ohne Laufwerk gespeichert, gezeigt wird der ganze Pfad
+        let short = Path::new(&dir).components().all(|c| matches!(c, Component::Normal(_)));
+        Main { name, dir: if short { dir } else { tidy(&base.join(dir)).to_string_lossy().into_owned() } }
+    }
+
+    pub fn path(&self, base: &Path) -> PathBuf {
+        tidy(&base.join(self.dir.trim()))
+    }
 }
 
 fn own_app_dir(spec: &AppSpec, root: &Path) -> Option<String> {
@@ -47,21 +92,6 @@ fn own_app_dir(spec: &AppSpec, root: &Path) -> Option<String> {
 /// Programmordner, ohne eigene Angabe der übliche.
 pub fn app_dir(spec: &AppSpec, root: &Path) -> PathBuf {
     tidy(&root.join(own_app_dir(spec, root).as_deref().unwrap_or(spec.install_dirname)))
-}
-
-/// Ohne `.`, `..` und Schrägstrich am Ende, sonst läge `<Ordner>.alt` im Ordner selbst.
-fn tidy(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for c in path.components() {
-        match c {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                out.pop();
-            }
-            c => out.push(c),
-        }
-    }
-    out
 }
 
 fn beside(dir: &Path, suffix: &str) -> PathBuf {
@@ -84,6 +114,9 @@ pub fn staging_dir(app: &Path) -> PathBuf {
 pub fn owner(spec: &AppSpec, dir: &Path) -> Option<String> {
     read_object(&dir.join(spec.state_filename)).get("app").and_then(Value::as_str).map(String::from)
 }
+
+/// Steht in jedem Arbeitsordner, den Portaject anlegt.
+pub const TEMP_MARK: &str = "portaject";
 
 pub fn load(spec: &AppSpec, root: &Path) -> Folders {
     let path = root.join(spec.config_filename);
@@ -179,9 +212,7 @@ impl Entry {
 
     /// Gehört der Ordner einer Anwendung, die nicht unter `all` steht?
     fn guest(&self, dir: &Path, place: Place) -> Option<String> {
-        let base = self.root.parent()?;
-        let name = GUESTS.iter().find(|g| overlap(dir, &place(&base.join(g))))?;
-        Some(tf("Dieser Ordner gehört {}.", "This folder belongs to {}.", &[name]))
+        overlap(dir, &place.at(&self.guest)).then(|| tf("Dieser Ordner gehört {}.", "This folder belongs to {}.", &[GUESTS[0]]))
     }
 
     /// Alles, was eine Installation löscht oder ersetzt.
@@ -191,20 +222,62 @@ impl Entry {
     }
 }
 
-/// Wie gründlich verglichen wird: beim Tippen nur der Text, sonst die wirklichen Orte.
-type Place = fn(&Path) -> PathBuf;
+/// Wie gründlich verglichen wird.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Place {
+    /// Beim Tippen: nur der Text, ein halb eingegebener Netzwerkpfad hielte das Fenster an
+    Typed,
+    /// Die wirklichen Orte
+    Real,
+}
+
+impl Place {
+    fn at(self, path: &Path) -> PathBuf {
+        if self == Place::Real { resolve(path) } else { tidy(path) }
+    }
+
+    pub fn may_look(self, path: &Path) -> bool {
+        self == Place::Real || !path.to_string_lossy().starts_with(r"\\")
+    }
+}
+
+/// Was am Hauptordner `i` nicht geht.
+pub fn main_problem(all: &[Main], i: usize, base: &Path, place: Place) -> Option<String> {
+    let me = all.get(i)?;
+    if me.dir.trim().is_empty() {
+        return Some(t("Der Hauptordner fehlt.", "The main folder is missing.").into());
+    }
+    if unusable(me.dir.trim()) {
+        return Some(t("Der Hauptordner ist kein gültiger Pfad.", "The main folder is not a valid path.").into());
+    }
+    let path = place.at(&me.path(base));
+    if parts(&path).len() < 2 {
+        return Some(t("Der Hauptordner darf kein ganzes Laufwerk sein.", "The main folder must not be a whole drive.").into());
+    }
+    let own = place.at(base);
+    if parts(&own).starts_with(&parts(&path)) || overlap(&path, &own.join("Bin")) {
+        return Some(t("Hier liegt Portaject selbst.", "This is where Portaject itself is located.").into());
+    }
+    if let Some((_, other)) = all.iter().enumerate().find(|(j, o)| *j != i && overlap(&path, &place.at(&o.path(base)))) {
+        return Some(tf("Der Hauptordner überschneidet sich mit dem von {}.", "The main folder overlaps with that of {}.", &[other.name]));
+    }
+    // Auch umgezogen: ein neues Paket legt dort wieder dessen Dateien ab, und beide läsen dieselbe `launcher.json`
+    let theirs = |n: &&str| overlap(&path, &own.join(n)) || place.may_look(&path) && path.join(crate::moving::updater(n)).is_file();
+    let owner = crate::moving::names().filter(|n| *n != me.name).find(theirs)?;
+    Some(tf("Dieser Ordner gehört {}.", "This folder belongs to {}.", &[owner]))
+}
+
+/// Ob die Zeile LibreOffice in die Quere kommt.
+pub fn guest_problem(e: &Entry, place: Place) -> Option<String> {
+    e.guest(&place.at(&e.app()), place).or_else(|| e.guest(&place.at(&e.profile()?), place))
+}
 
 /// Was an den Ordnern der Zeile `i` nicht geht, auch im Zusammenspiel mit den anderen.
 pub fn problem(all: &[Entry], i: usize) -> Option<String> {
-    check(all, i, resolve)
+    check(all, i, Place::Real)
 }
 
-/// Dasselbe ohne Verknüpfungen aufzulösen, schnell genug für jeden Tastendruck.
-pub fn quick_problem(all: &[Entry], i: usize) -> Option<String> {
-    check(all, i, tidy)
-}
-
-fn check(all: &[Entry], i: usize, place: Place) -> Option<String> {
+pub fn check(all: &[Entry], i: usize, place: Place) -> Option<String> {
     let me = all.get(i)?;
     if unusable(me.folders.profile.trim()) {
         return Some(t("Der Profilordner ist kein gültiger Pfad.", "The profile folder is not a valid path.").into());
@@ -212,16 +285,16 @@ fn check(all: &[Entry], i: usize, place: Place) -> Option<String> {
     if let Some(text) = app_problem(all, i, place) {
         return Some(text);
     }
-    let profile = place(&me.profile()?);
+    let profile = place.at(&me.profile()?);
     if let Some(text) = me.guest(&profile, place) {
         return Some(text);
     }
     for (_, other) in all.iter().enumerate().filter(|(j, _)| *j != i) {
         let name = other.spec.app_name;
-        if other.cleared().iter().any(|p| overlap(&profile, &place(p))) {
+        if other.cleared().iter().any(|p| overlap(&profile, &place.at(p))) {
             return Some(tf("Der Profilordner überschneidet sich mit dem App-Ordner von {}.", "The profile folder overlaps with the app folder of {}.", &[name]));
         }
-        if other.profile().is_some_and(|p| overlap(&profile, &place(&p))) {
+        if other.profile().is_some_and(|p| overlap(&profile, &place.at(&p))) {
             return Some(tf("Den Profilordner benutzt schon {}.", "The profile folder is already used by {}.", &[name]));
         }
     }
@@ -238,45 +311,49 @@ fn app_problem(all: &[Entry], i: usize, place: Place) -> Option<String> {
     if unusable(app_text) {
         return Some(t("Der App-Ordner ist kein gültiger Pfad.", "The app folder is not a valid path.").into());
     }
-    let app = place(&me.app());
+    let app = place.at(&me.app());
     if parts(&app).len() < 2 {
         return Some(t("Der App-Ordner darf kein ganzes Laufwerk sein.", "The app folder must not be a whole drive.").into());
     }
-    if parts(&place(&me.root)).starts_with(&parts(&app)) {
+    if parts(&place.at(&me.root)).starts_with(&parts(&app)) {
         return Some(t("Der App-Ordner darf nicht der Ordner der Anwendung sein oder ihn enthalten.", "The app folder must not be the folder of the application or contain it.").into());
     }
-    if overlap(&app, &place(&me.root.join(me.spec.temp_dirname))) {
+    if overlap(&app, &place.at(&me.root.join(me.spec.temp_dirname))) {
         return Some(t("Diesen Ordner braucht Portaject beim Herunterladen.", "Portaject needs this folder for downloading.").into());
     }
     if let Some(text) = me.guest(&app, place) {
         return Some(text);
     }
-    let mine = me.cleared().map(|p| place(&p));
+    let mine = me.cleared().map(|p| place.at(&p));
     let hits = |path: &Path| mine.iter().any(|p| overlap(p, path));
     for (j, other) in all.iter().enumerate() {
         let name = other.spec.app_name;
-        if other.profile().is_some_and(|p| hits(&place(&p))) {
+        if other.profile().is_some_and(|p| hits(&place.at(&p))) {
             return Some(tf("App-Ordner und Profil von {} überschneiden sich. Beim Aktualisieren ginge das Profil verloren.", "The app folder and the profile of {} overlap. The profile would be lost when updating.", &[name]));
         }
-        if j != i && other.cleared().iter().any(|p| hits(&place(p))) {
+        if j != i && other.cleared().iter().any(|p| hits(&place.at(p))) {
             return Some(tf("Den App-Ordner benutzt schon {}.", "The app folder is already used by {}.", &[name]));
         }
     }
-    // Nur `App` gehörte schon immer uns, in einem Ordner namens `Beta` kann etwas Eigenes liegen
-    let ours = me.spec.channel.is_none() && parts(&me.app()) == parts(&me.root.join(me.spec.install_dirname));
+    if !place.may_look(&app) {
+        return None;
+    }
+    // Nur `App` im Ordner der Anwendung gehörte schon immer uns, in einem Ordner namens `Beta` oder an einem eigenen Ort kann etwas Eigenes liegen
+    let ours = !me.chosen && me.spec.channel.is_none() && parts(&me.app()) == parts(&me.root.join(me.spec.install_dirname));
     let app = me.app();
     let checked = if ours { vec![staging_dir(&app)] } else { vec![app.clone(), backup_dir(&app), staging_dir(&app)] };
-    let foreign = checked.iter().find(|d| holds_foreign_files(me.spec, d))?;
+    let temp = me.root.join(me.spec.temp_dirname);
+    let foreign = checked.into_iter().find(|d| holds_foreign_files(me.spec, d)).or_else(|| Some(temp).filter(|t| me.chosen && t.is_dir() && !t.join(TEMP_MARK).is_file()))?;
     Some(tf("In '{}' liegen andere Dateien. Beim Aktualisieren gingen sie verloren.", "'{}' contains other files. They would be lost when updating.", &[&foreign.display().to_string()]))
 }
 
 /// Vor jeder Installation, denn die Dateien lassen sich auch von Hand ändern.
 pub fn check_target(spec: &'static AppSpec, root: &Path) -> Result<()> {
-    let base = root.parent().unwrap_or(root);
+    let base = &places::base(root);
     let place_of = |s: &AppSpec| if s.folder_name == spec.folder_name { root.to_path_buf() } else { s.app_dir(base) };
-    let all: Vec<Entry> = crate::apps::all().map(|s| (s, place_of(s))).map(|(spec, root)| Entry { spec, folders: load(spec, &root), root }).collect();
+    let all: Vec<Entry> = crate::apps::all().map(|s| (s, place_of(s))).map(|(spec, root)| Entry::new(spec, root, base)).collect();
     let i = all.iter().position(|e| e.spec.key == spec.key).unwrap_or_default();
-    app_problem(&all, i, resolve).map_or(Ok(()), |text| Err(PortableError(text)))
+    app_problem(&all, i, Place::Real).map_or(Ok(()), |text| Err(PortableError(text)))
 }
 
 #[cfg(test)]
@@ -290,7 +367,7 @@ mod tests {
     }
 
     fn entries(base: &Path, brave: Folders) -> Vec<Entry> {
-        let std = |spec: &'static AppSpec| Entry { spec, root: spec.app_dir(base), folders: Folders::standard(spec) };
+        let std = |spec: &'static AppSpec| Entry { folders: Folders::standard(spec), ..Entry::new(spec, spec.app_dir(base), base) };
         vec![Entry { folders: brave, ..std(&BRAVE) }, std(&BRAVE_BETA), std(&EDGE)]
     }
 
@@ -348,7 +425,7 @@ mod tests {
     #[test]
     fn guest_folders_are_taboo() {
         let base = testdir("folders_guest");
-        let said = |f: Folders| (problem(&entries(&base, f.clone()), 0), quick_problem(&entries(&base, f), 0));
+        let said = |f: Folders| (problem(&entries(&base, f.clone()), 0), check(&entries(&base, f), 0, Place::Typed));
         for dir in [r"..\LibreOffice", r"..\libreoffice\App", r"..\LibreOffice\Profile\x"] {
             for folders in [f(dir, "Profile"), f("App", dir)] {
                 let (slow, quick) = said(folders);
@@ -380,6 +457,37 @@ mod tests {
             save(&BRAVE, &root, &f(text, "Profile")).unwrap();
             assert_eq!(backup_dir(&app_dir(&BRAVE, &root)).as_os_str(), root.join("Neu.alt").as_os_str(), "{text}");
         }
+    }
+
+    #[test]
+    fn nothing_foreign_in_a_chosen_main_folder() {
+        let base = testdir("folders_chosen");
+        let put = |dir: &Path, name: &str| {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::write(dir.join(name), "wichtig").unwrap();
+        };
+        let near = base.join("Eigenes");
+        put(&near.join("App"), "a.txt");
+        assert_eq!(check_target(&BRAVE, &near), Ok(()), "von Hand umbenannt, wie immer");
+        places::save(&base, "Brave", "Eigenes").unwrap();
+        assert!(check_target(&BRAVE, &near).unwrap_err().0.contains("andere Dateien"), "auch direkt neben Portaject");
+        std::fs::remove_dir_all(near.join("App")).unwrap();
+        put(&near.join(".tmp"), "a.txt");
+        assert!(check_target(&BRAVE, &near).unwrap_err().0.contains(".tmp"));
+        put(&near.join(".tmp"), TEMP_MARK);
+        assert_eq!(check_target(&BRAVE, &near), Ok(()), "Rest einer abgebrochenen Installation");
+        // Der Ordner einer anderen Anwendung, auch wenn die umgezogen ist
+        let main = |name: &'static str, dir: &str| Main { name, dir: dir.into() };
+        let says = |dir: &str| main_problem(&[main("Brave", dir), main("Chrome", "Weg")], 0, &base, Place::Typed);
+        assert_eq!(says("chrome").as_deref(), Some("Dieser Ordner gehört Chrome."));
+        put(&base.join("Dort"), "Portable Edge Updater.exe");
+        assert_eq!(says("Dort").as_deref(), Some("Dieser Ordner gehört Edge."));
+        assert_eq!(says("Frei"), None);
+        assert!(!Place::Typed.may_look(Path::new(r"\\server")) && Place::Typed.may_look(Path::new(r"D:\x")));
+        // Gezeigt wird der ganze Pfad
+        let far = base.with_file_name("folders_chosen_weit");
+        places::save(&base, "Brave", &far.to_string_lossy()).unwrap();
+        assert_eq!((Main::load("Brave", &base).dir.as_str(), Main::load("Edge", &base).dir.as_str()), (far.to_string_lossy().as_ref(), "Edge"));
     }
 
     /// Bis 2.3.1 gehörten die Kanalnamen dem Benutzer.
@@ -422,7 +530,7 @@ mod tests {
         let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&link).arg(&root).output().unwrap();
         assert!(made.status.success(), "{made:?}");
         let all = entries(&base, f("App", &link.join(r"App\Profil").to_string_lossy()));
-        assert!(quick_problem(&all, 0).is_none(), "nur beim Tippen");
+        assert!(check(&all, 0, Place::Typed).is_none(), "nur beim Tippen");
         assert!(problem(&all, 0).is_some_and(|t| t.contains("Profil von Brave ")));
         std::fs::remove_dir(&link).unwrap();
     }

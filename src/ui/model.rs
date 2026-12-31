@@ -9,7 +9,7 @@ use frameject::i18n::{t, tf};
 use super::format::{installed_text, progress_detail};
 use super::guest::{self, guest_view, Guest, GuestRow, Offer, Program};
 use super::rows::{row_view, summary, Action, Light, RowView};
-use crate::folders::{self, Folders};
+use crate::folders::{self, Folders, Main};
 use crate::install::{install_release, renew_starters};
 use crate::launch::launch;
 use crate::language;
@@ -17,6 +17,7 @@ use crate::sources::{language_before, Changes, Overrides};
 use crate::apps::Category;
 use crate::spec::{AppSpec, Release};
 use crate::state::{app_in_use, foreign_install, installed_language, installed_release, is_installed};
+use office::places;
 use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -101,6 +102,10 @@ pub struct Model {
     pub guests: Vec<GuestRow>,
     /// Einzel-Updater: nur eine Anwendung mit ihren Kanälen
     pub single: bool,
+    /// Ordner der Übersicht
+    base: PathBuf,
+    /// Beispieldaten für Fotos
+    pub demo: bool,
     pub busy: bool,
     pub status: String,
     /// Anteil 0..1, `None` ohne laufenden Vorgang
@@ -120,18 +125,22 @@ pub struct Model {
     rx: Receiver<Event>,
 }
 
+fn close_first() -> String {
+    t("Bitte zuerst alle Fenster davon schließen.", "Please close all of its windows first.").into()
+}
+
 impl Model {
     /// Alle `specs` unterhalb von `base`, Kanäle hinter ihrer Hauptzeile.
     pub fn overview(base: &Path, specs: &[&'static AppSpec], wake: impl Fn() + Send + Sync + 'static) -> Model {
-        Model::new(specs.iter().map(|s| (*s, s.app_dir(base))).collect(), false, wake)
+        Model::new(specs.iter().map(|s| (*s, s.app_dir(base))).collect(), false, base.into(), wake)
     }
 
     /// Nur `spec` und seine Kanäle, installiert in `root`.
     pub fn single(root: &Path, spec: &'static AppSpec, wake: impl Fn() + Send + Sync + 'static) -> Model {
-        Model::new(crate::apps::family(spec).map(|s| (s, root.to_path_buf())).collect(), true, wake)
+        Model::new(crate::apps::family(spec).map(|s| (s, root.to_path_buf())).collect(), true, places::base(root), wake)
     }
 
-    fn new(apps: Vec<(&'static AppSpec, PathBuf)>, single: bool, wake: impl Fn() + Send + Sync + 'static) -> Model {
+    fn new(apps: Vec<(&'static AppSpec, PathBuf)>, single: bool, base: PathBuf, wake: impl Fn() + Send + Sync + 'static) -> Model {
         let (tx, rx) = channel();
         let mut main = None;
         let row = |(i, (spec, root)): (usize, (&'static AppSpec, PathBuf))| {
@@ -145,6 +154,8 @@ impl Model {
             rows: apps.into_iter().enumerate().map(row).collect(),
             guests: Vec::new(),
             single,
+            base,
+            demo: false,
             busy: false,
             status: String::new(),
             progress: None,
@@ -163,7 +174,7 @@ impl Model {
     /// Hängt Anwendungen mit eigenem Fenster an, ihre Ordner liegen in `base`.
     pub fn add_guests(&mut self, base: &Path, guests: Vec<Arc<dyn Guest>>) {
         self.guests.extend(guests.into_iter().map(|guest| GuestRow {
-            root: base.join(guest.dir()),
+            root: places::root(base, guest.dir()),
             guest,
             run: 0,
             stand: Default::default(),
@@ -217,7 +228,7 @@ impl Model {
         all
     }
 
-    fn category(&self, line: Line) -> Category {
+    pub fn category(&self, line: Line) -> Category {
         match line {
             Line::App(i) => self.rows[i].spec.category,
             Line::Guest(g) | Line::Part(g, _) => self.guests[g].guest.category(),
@@ -536,12 +547,94 @@ impl Model {
 
     /// Alle Zeilen, beim Einzel-Updater dahinter die übrigen Anwendungen: auch deren Ordner sind tabu.
     pub fn folders(&self) -> Vec<folders::Entry> {
-        let entry = |spec, root: PathBuf| folders::Entry { spec, folders: folders::load(spec, &root), root };
-        let mut all: Vec<_> = self.rows.iter().map(|r| entry(r.spec, r.root.clone())).collect();
-        if let Some(base) = self.rows.first().and_then(|r| r.root.parent()).filter(|_| self.single) {
-            all.extend(crate::apps::all().filter(|s| self.rows.iter().all(|r| r.spec.key != s.key)).map(|s| entry(s, s.app_dir(base))));
+        let mut all: Vec<_> = self.rows.iter().map(|r| folders::Entry::new(r.spec, r.root.clone(), &self.base)).collect();
+        if self.single {
+            all.extend(crate::apps::all().filter(|s| self.rows.iter().all(|r| r.spec.key != s.key)).map(|s| folders::Entry::new(s, s.app_dir(&self.base), &self.base)));
         }
         all
+    }
+
+    /// Hauptordner aller Anwendungen. Der Einzel-Updater liegt selbst darin und stellt keine um.
+    pub fn mains(&self) -> Vec<Main> {
+        if self.single { Vec::new() } else { crate::moving::names().map(|n| Main::load(n, &self.base)).collect() }
+    }
+
+    /// Eigene Downloadquelle von LibreOffice. Sie steht bei dessen übriger Auswahl, damit beide Fenster dieselbe zeigen.
+    pub fn guest_url(&self) -> Option<String> {
+        let root = &self.guests.first().filter(|_| !self.demo)?.root;
+        office::config::load_wish(&root.join(office::config::FILE)).url
+    }
+
+    pub fn set_guest_url(&mut self, url: Option<String>) -> bool {
+        let Some(row) = self.guests.first_mut().filter(|_| !self.busy) else { return false };
+        let result = if row.window || office::install::locked(&row.root) {
+            Err(close_first())
+        } else {
+            office::config::save_url(&row.root, url).map_err(|e| e.0)
+        };
+        match result {
+            Ok(()) => row.run = 0,
+            Err(e) => {
+                self.notices.push_back(Notice { error: true, text: format!("LibreOffice:\n\n{e}") });
+                return false;
+            }
+        }
+        self.check_new();
+        true
+    }
+
+    pub fn base(&self) -> &Path {
+        &self.base
+    }
+
+    /// Stellt Hauptordner um. Starter, Einzel-Updater und Startkonfiguration kommen mit, sonst nichts. `true`: alles gespeichert.
+    pub fn set_mains(&mut self, new: &[Main]) -> bool {
+        if self.busy {
+            return false;
+        }
+        let mut saved = true;
+        for m in new {
+            if let Err(text) = self.set_main(m) {
+                saved = false;
+                self.notices.push_back(Notice { error: true, text: format!("{}:\n\n{text}", m.name) });
+            }
+        }
+        self.summarize(None);
+        self.check_new();
+        saved
+    }
+
+    fn set_main(&mut self, m: &Main) -> std::result::Result<(), String> {
+        let (old, root) = (places::root(&self.base, m.name), m.path(&self.base));
+        let guest = self.guests.iter().position(|g| g.guest.dir() == m.name);
+        if guest.is_some_and(|g| self.guests[g].window || self.guests[g].guest.in_use(&old)) {
+            return Err(close_first());
+        }
+        let text = |e: std::io::Error| e.to_string();
+        let _one = crate::moving::lock();
+        crate::moving::bring(m.name, &old, &root).map_err(text)?;
+        // Erst der Rückverweis: ohne Eintrag gilt er nicht, ein Eintrag ohne ihn ließe die Starter im Dunkeln
+        if !places::same(&root, &self.base.join(m.name)) {
+            places::link_back(&self.base, &root).map_err(text)?;
+        }
+        places::save(&self.base, m.name, &m.dir).map_err(text)?;
+        let root = places::root(&self.base, m.name);
+        crate::moving::finish(m.name, &old, &root);
+        for i in 0..self.rows.len() {
+            if self.rows[i].spec.folder_name == m.name {
+                self.rows[i].root = root.clone();
+                self.read_disk(i);
+                self.rows[i].run = 0;
+            }
+        }
+        if let Some(g) = guest {
+            let row = &mut self.guests[g];
+            row.root = root;
+            row.guest.begin(&row.root);
+            row.run = 0;
+            self.read_guest(g);
+        }
+        Ok(())
     }
 
     /// Speichert geänderte Ordner und liest den Stand dort neu. Verschoben wird nichts. `true`: alles gespeichert.
@@ -606,8 +699,8 @@ impl Model {
     /// Im Einzel-Updater gilt die Wahl über die gemeinsame `Portaject.json` auch für die übrigen Browser. Ohne
     /// `is_installed`: dort kann gerade ein anderes Fenster installieren.
     fn renew_neighbours(&mut self) {
-        let Some(base) = self.rows.first().filter(|_| self.single).and_then(|r| r.root.parent()).map(Path::to_path_buf) else { return };
-        if !base.join("Portaject.json").is_file() {
+        let base = self.base.clone();
+        if !self.single || !base.join("Portaject.json").is_file() {
             return;
         }
         for spec in crate::apps::all().filter(|s| self.rows.iter().all(|r| r.spec.key != s.key)) {
@@ -723,6 +816,7 @@ impl Model {
 
     /// Bildschirmfoto: feste Beispieldaten, ohne Netz und ohne Platte. `state`: `laden`, `download`, `aktuell`, `offen`.
     pub fn demo(&mut self, state: &str) {
+        self.demo = true;
         if state == "offen" || state == "sprache" {
             self.set_open("brave,opera,firefox,libreoffice");
             if self.single {
@@ -1200,6 +1294,29 @@ mod tests {
         assert!(m.rows[0].root.join("App").join("brave.exe").is_file(), "nichts verschoben");
         m.set_folders(&[(0, Folders::standard(&BRAVE))]);
         assert_eq!(m.rows[0].view.light, Light::Current);
+    }
+
+    #[test]
+    fn main_folder_takes_starters_along() {
+        let mut m = three("model_main");
+        let (base, far) = (m.base().to_path_buf(), m.base().join("Internet").join("Brave"));
+        let old = m.rows[0].root.clone();
+        std::fs::write(old.join("Brave Portable.exe"), b"starter").unwrap();
+        std::fs::write(old.join("launcher.json"), r#"{"app_dir": "Programm", "user_data_dir": "Profile"}"#).unwrap();
+        let main = |dir: &str| [Main { name: "Brave", dir: dir.into() }];
+        assert!(m.set_mains(&main(r"Internet\Brave")));
+        assert_eq!((&m.rows[0].root, &m.folders()[0].folders.app, m.rows[0].present), (&far, &"Programm".to_string(), false));
+        assert!(far.join("Brave Portable.exe").is_file() && old.join("App").join("brave.exe").is_file(), "nichts verschoben");
+        assert_eq!((BRAVE.app_dir(&base), places::base(&far)), (far.clone(), base.clone()));
+        // Der eigene Ordner folgt dem Hauptordner, ein fremder Inhalt bleibt geschützt
+        std::fs::create_dir_all(far.join("App")).unwrap();
+        std::fs::write(far.join("App").join("wichtig.txt"), b"x").unwrap();
+        folders::save(&BRAVE, &far, &Folders::standard(&BRAVE)).unwrap();
+        assert!(folders::check_target(&BRAVE, &far).unwrap_err().0.contains("andere Dateien"));
+        assert!(m.set_mains(&main("Brave")));
+        assert_eq!((&m.rows[0].root, m.rows[0].present), (&old, false), "dort gilt noch Programm");
+        m.busy = true;
+        assert!(!m.set_mains(&main("x")));
     }
 
     #[test]

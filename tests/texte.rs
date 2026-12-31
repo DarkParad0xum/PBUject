@@ -125,6 +125,12 @@ const SAME: &[(&str, &str)] = &[
     ("language.rs", "Hant"),
     ("net.rs", "Content-Type"),
     ("net.rs", "Accept"),
+    ("folders.rs", "Bin"),
+    ("moving.rs", "Portable {name} Updater.exe"),
+    ("moving.rs", "{name} Portable.exe"),
+    ("policy.rs", "Preferences"),
+    ("policy.rs", "Value"),
+    ("policy.rs", "Status"),
     ("signature.rs", "Microsoft Corporation"),
     ("sources/brave.rs", "Google Update/"),
     ("sources/chrome.rs", "Google Update/"),
@@ -139,6 +145,10 @@ const SAME: &[(&str, &str)] = &[
     ("ui/app.rs", "English"),
     ("ui/app.rs", "Start"),
     ("ui/guest.rs", "Portable LibreOffice Updater.exe"),
+    ("ui/integrate.rs", "Portaject"),
+    ("ui/integrate.rs", " Portable.exe"),
+    ("ui/integrate.rs", "{title} Portable.exe"),
+    ("ui/integrate.rs", "Desktop"),
     ("ui/mod.rs", "Portaject"),
     ("ui/model.rs", "Portaject"),
     ("ui/model.rs", "Ungoogled"),
@@ -147,7 +157,7 @@ const SAME: &[(&str, &str)] = &[
 ];
 
 /// Hier stehen Eigennamen, Ordner und Schlüssel fremder Antworten: nur Deutsches fällt auf.
-const NAMES: &[&str] = &["apps.rs", "extract.rs", "sources/edge.rs", "sources/nightly.rs"];
+const NAMES: &[&str] = &["apps.rs", "extract.rs", "sources/edge.rs", "sources/nightly.rs", "taskbar.rs"];
 
 fn sources(dir: &Path, out: &mut Vec<(String, String)>) {
     for e in std::fs::read_dir(dir).unwrap().flatten() {

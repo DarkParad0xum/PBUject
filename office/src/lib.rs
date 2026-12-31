@@ -14,6 +14,7 @@ pub mod overview;
 pub mod package;
 pub mod packages;
 pub mod parts;
+pub mod places;
 pub mod programs;
 pub mod source;
 pub mod sys;

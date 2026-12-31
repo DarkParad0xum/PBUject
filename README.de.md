@@ -3,7 +3,7 @@
 [English](README.md)
 
 Portaject holt Browser, Thunderbird und LibreOffice als portable Fassungen, startet sie und hält sie aktuell, auf Wunsch auch
-Beta, Nightly und weitere Kanäle. Alles liegt in einem Ordner: nichts wird in Windows installiert, Adminrechte braucht es nicht, und
+Beta, Nightly und weitere Kanäle. Ab Werk liegt alles in einem Ordner: nichts wird in Windows installiert, Adminrechte braucht es nicht, und
 der Ordner lässt sich verschieben oder auf einem USB-Laufwerk mitnehmen.
 
 ![Übersicht mit aufgeklappten Kanälen](docs/screenshots/uebersicht.png)
@@ -23,13 +23,13 @@ Voraussetzung ist Windows 10 oder 11 mit 64 Bit.
    enthält den Ordner `Portaject`. Nicht nach `C:\Programme`, dort fehlen die Schreibrechte.
 2. `Portaject.exe` starten und bei den gewünschten Anwendungen auf `Installieren` klicken.
 3. Zum Starten dient `Start` in der Übersicht oder das `... Portable.exe` im Ordner der Anwendung. Das reicht alle
-   Argumente und Adressen weiter und eignet sich als Ziel für Verknüpfungen. LibreOffice braucht keines, seine Verknüpfungen legt das
-   Fenster unter "In Windows einbinden" an.
+   Argumente und Adressen weiter. Verknüpfungen legst du unter [In Windows einbinden](#in-windows-einbinden) an.
 
 Die exe sind nicht signiert, Windows warnt deshalb womöglich beim ersten Start. Die Prüfsummen stehen bei jedem Release.
 
 **Aktualisieren von Portaject selbst:** alles aus dem Ordner `Portaject` des neuen Pakets in den vorhandenen Programmordner
-kopieren und ersetzen lassen, egal wie der bei dir heißt. Profile, Installationen und Einstellungen bleiben unberührt.
+kopieren und ersetzen lassen, egal wie der bei dir heißt. Mit eigenen Hauptordnern danach einmal `Portaject.exe` starten, das bringt
+die neuen Starter und Updater dorthin. Profile, Installationen und Einstellungen bleiben unberührt.
 
 **Umstieg von PBUject** (bis 2.4.2 hieß das Programm so): genauso, dein Ordner darf weiter `Browser` heißen. Danach `Portaject.exe`
 starten, sie übernimmt die Einstellungen. Die alte `PBUject.exe` kannst du löschen, eine Verknüpfung darauf legst du neu an.
@@ -67,11 +67,18 @@ Hinter den drei Strichen neben dem Symbol stehen Themes (helle und dunkle), Schr
 
 - **Browsersprache:** je Anwendung und Kanal, siehe unten.
 - **Downloadquellen:** die Adressen und Kennungen, mit denen Portaject nach neuen Versionen fragt. Ändert ein Hersteller
-  etwas, lässt sich das hier nachziehen. "Prüfen" zeigt, was die Angaben liefern, "Standard" stellt sie zurück.
-- **Ordner:** App-Ordner und Profilordner je Anwendung und Kanal. Verschoben wird dabei nichts. Der App-Ordner wird bei
-  jeder Aktualisierung komplett ersetzt, deshalb nimmt Portaject nur einen leeren oder einen, der diese Anwendung schon enthält.
+  etwas, lässt sich das hier nachziehen. "Prüfen" zeigt, was die Angaben liefern, "Standard" stellt sie zurück. Für LibreOffice ist
+  es dieselbe Angabe wie unter "Downloadquelle" in dessen Fenster.
+- **Ordner:** der Hauptordner je Anwendung, etwa `D:\Internet\Brave_portable`. Dort liegen Starter, Updater, App und Profil. App- und
+  Profilordner lassen sich auch je Kanal einstellen, LibreOffice hat nur den Hauptordner. Portaject nimmt Starter, Updater und
+  Einstellungen mit, Installation und Profil verschiebt es nicht. Ist der alte Ordner danach leer, entfernt es ihn: War sein Starter
+  dein Standardbrowser, wählst du den neuen in Windows noch einmal aus. Der App-Ordner wird bei jeder Aktualisierung komplett ersetzt,
+  deshalb installiert Portaject nur in einen leeren oder einen, der diese Anwendung schon enthält.
+- **In Windows einbinden:** Startmenü, Desktop und Taskleiste, siehe unten.
 
 ![Fenster Downloadquellen](docs/screenshots/downloadquellen.png)
+
+![Fenster Ordner](docs/screenshots/ordner.png)
 
 ### Sprache
 
@@ -90,6 +97,21 @@ Jede Anwendung hat außerdem einen eigenen Updater in ihrem Ordner (`Portable <A
 Kanäle zeigt. So lässt sich ein einzelner Ordner auch ohne den Rest weitergeben.
 
 ![Einzel-Updater für Edge mit verfügbarem Update](docs/screenshots/einzel-updater.png)
+
+### In Windows einbinden
+
+Freiwillig, nur für dein Benutzerkonto und ohne Adminrechte. Für jede installierte Anwendung, jeden Kanal und Portaject selbst wählst du:
+
+- **Startmenü und Desktop:** Ein Haken legt die Verknüpfung sofort an, Haken weg entfernt sie. Im Startmenü liegt alles im Ordner
+  `Portaject`. Die Namen tragen einen Zusatz, etwa `Firefox (Portaject)`, damit nichts mit einer installierten Fassung zu verwechseln ist.
+- **Taskleiste:** Bei `Anheften` fragt Windows nach, einmal je Anwendung. `Alle anheften` geht sie der Reihe nach durch, das kleine
+  Fenster zu schließen beendet das. Lösen geht mit einem Rechtsklick auf das Symbol. Nicht jedes Windows bietet das an.
+  Opera, Chromium, Ungoogled Chromium und Iron zeigen ein zweites Symbol, solange sie laufen.
+
+![Fenster In Windows einbinden](docs/screenshots/einbinden.png)
+
+Alle Verknüpfungen führen zum Starter, damit gilt immer das portable Profil. Nach dem Verschieben des Ordners bietet Portaject beim
+nächsten Start an, sie nachzuziehen, nur die Symbole in der Taskleiste heftest du neu an. Vor dem Löschen des Ordners alle Haken wegnehmen.
 
 ## LibreOffice
 
@@ -127,11 +149,10 @@ Dokumente mit Formeln diese beim Speichern, auch Word-Dateien.
 Immer die neueste, auch Release Candidates oder bei einem Zweig wie 26.2 bleiben. Zurück auf eine ältere Version geht auch:
 Portaject fragt vorher und kopiert das Profil nach `Profile <alte Version>`.
 
-### In Windows einbinden
+### Dateitypen
 
-Freiwillig, nur für dein Benutzerkonto und jederzeit wieder zu entfernen: Verknüpfungen auf dem Desktop und im Startmenü,
-LibreOffice als Möglichkeit für Office-Dokumente und Anheften an die Taskleiste. Nach dem Verschieben des Ordners bietet das
-Fenster an, Verknüpfungen und Dateitypen nachzuziehen. Vor dem Löschen des Ordners dort alle Haken wegnehmen.
+Das Fenster von LibreOffice hat ebenfalls "In Windows einbinden", mit denselben Verknüpfungen und einem Haken mehr: LibreOffice als
+Möglichkeit für Office-Dokumente. Er wirkt wie die anderen und lässt sich jederzeit zurücknehmen.
 
 ### Umstieg von Liboject
 
@@ -148,7 +169,7 @@ Liboject ist in Portaject aufgegangen. Es braucht keinen neuen Download:
 ```
 Portaject\
 ├── Portaject.exe               eine Oberfläche für alles
-├── Portaject.json              Aussehen, Sprache, Fensterplätze, geänderte Downloadquellen
+├── Portaject.json              Aussehen, Sprache, Fensterplätze, geänderte Downloadquellen und Hauptordner
 ├── Bin\
 │   ├── 7zr.exe                 Entpacker, wird von allen genutzt
 │   └── Starter\                Starter der Kanäle, kommen mit der Installation in den Ordner
@@ -175,7 +196,8 @@ Portaject\
 └── Chrome\  Chromium\  Ungoogled Chromium\  Iron\  Edge\  Opera\  Vivaldi\  Firefox\  LibreWolf\  Waterfox\  Zen\  Thunderbird\   (gleicher Aufbau)
 ```
 
-Alle Pfade werden beim Start aus dem Programmordner berechnet, der Laufwerksbuchstabe spielt keine Rolle.
+Alle Pfade werden beim Start aus dem Programmordner berechnet, der Laufwerksbuchstabe spielt keine Rolle. Das gilt auch für eigene
+Hauptordner auf demselben Laufwerk. In ihnen liegt zusätzlich `portaject-ordner.json`, der Weg zurück zu Portaject.
 
 **Sichern** muss man nur die `Profile`-Ordner: Lesezeichen, Einstellungen, Erweiterungen und bei Thunderbird die
 Konten samt lokaler Mails, bei LibreOffice Vorlagen und eigene Wörterbücher. Die Programmdateien holt Portaject jederzeit neu. Chrome, Edge und die übrigen Chromium-Browser
@@ -210,8 +232,11 @@ Wird beim ersten Start angelegt, für einen Kanal als `launcher <Kanal>.json`:
   zur nächsten eigenen Installation die alte Version an.
 - **Netz:** Es gelten der Proxy und der Zertifikatsspeicher von Windows.
 - **Abgebrochene Installation:** Wird der Austausch mittendrin beendet, holt Portaject beim nächsten Start den alten Stand zurück.
-- **Außerhalb des Ordners** schreibt Portaject nur, was unter "In Windows einbinden" angehakt ist, und nach einem Absturz einen
+- **Außerhalb des Ordners** schreibt Portaject nur in die Ordner, die du unter "Ordner" gewählt hast, was du unter "In Windows einbinden" wählst (Anheften legt auch den Eintrag im Startmenü an), und nach einem Absturz einen
   Bericht nach `%LOCALAPPDATA%\Portaject`. Die Browser selbst hinterlassen ein paar eigene Einträge in der Registry und im Benutzerordner.
+- **Verknüpfungen der Browser:** Firefox, Waterfox und Zen legen sich von selbst Verknüpfungen ins Startmenü, die sie ohne das portable
+  Profil öffnen. Portaject schaltet das ab und entfernt die, die auf seinen Ordner zeigen.
+- **LibreWolf** braucht die Microsoft Visual C++ Redistributable. Fehlt sie, meldet Windows eine fehlende `MSVCP140.dll`.
 - **Alle Quellen** mit Adressen, Kennungen und Prüfsummen stehen in [docs/kanaele.md](docs/kanaele.md), für LibreOffice in [docs/libreoffice.md](docs/libreoffice.md).
 
 ## Selbst bauen

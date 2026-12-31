@@ -8,11 +8,14 @@ pub mod folders;
 pub mod install;
 pub mod language;
 pub mod launch;
+pub mod moving;
 pub mod net;
+pub mod policy;
 pub mod signature;
 pub mod sources;
 pub mod spec;
 pub mod state;
+pub mod taskbar;
 #[cfg(test)]
 pub(crate) mod testutil;
 pub mod ui;

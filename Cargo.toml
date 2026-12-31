@@ -2,7 +2,7 @@
 members = ["office"]
 
 [workspace.package]
-version = "2.5.2"
+version = "2.5.3"
 
 [package]
 name = "portaject"
@@ -24,7 +24,9 @@ roxmltree = "0.21.2"
 rfd = "0.15"
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Networking_WinHttp", "Win32_Security", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_WinTrust", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_Debug", "Win32_System_LibraryLoader", "Win32_System_SystemInformation", "Win32_UI_WindowsAndMessaging"] }
+# Nur für die Taskleisten-Kennung von Chromium
+md-5 = "0.10"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Networking_WinHttp", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_WinTrust", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_Debug", "Win32_System_LibraryLoader", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 zip = { version = "2", default-features = false, features = ["flate2", "deflate-flate2"] }
 
 [build-dependencies]

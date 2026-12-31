@@ -5,7 +5,7 @@
 //! [--set "modus=Dark;theme=nord;schrift=Segoe UI;verlauf=nein;sprache=en-US"]`. Namen: `App::open` und `Model::demo`.
 
 mod app;
-mod integrate;
+pub mod integrate;
 mod model;
 mod parts;
 mod settings;
@@ -24,7 +24,7 @@ fn arg(name: &str) -> String {
     std::env::args().skip_while(|a| a != name).nth(1).unwrap_or_default()
 }
 
-fn icon() -> egui::IconData {
+pub fn icon() -> egui::IconData {
     let img = image::load_from_memory(include_bytes!("../../assets/libreoffice.png")).map(|i| i.into_rgba8()).unwrap_or_default();
     egui::IconData { width: img.width(), height: img.height(), rgba: img.into_raw() }
 }
@@ -46,7 +46,7 @@ pub fn run() -> i32 {
     let shot = Shot::from_args();
     let crashes = crash_dir();
     frameject::crash::install(concat!("Portaject ", env!("CARGO_PKG_VERSION")), &crashes);
-    let root = if shot.is_some() { PathBuf::from(r"D:\Portaject\LibreOffice") } else { app_root() };
+    let root = if shot.is_some() { PathBuf::from(r"D:\Portaject\LibreOffice") } else { crate::places::from_program(app_root(), "LibreOffice") };
     if shot.is_none() {
         crate::config::take_over(&root);
     }
@@ -63,7 +63,7 @@ pub fn run() -> i32 {
     };
     frameject::i18n::set_lang(language::ui_language(settings.language, &windows));
     if std::env::args().any(|a| a == "--pin") {
-        return integrate::run_pin(&arg("--pin"), &root, settings, shot);
+        return integrate::pin_program(&arg("--pin"), &root, settings, shot);
     }
     let options = WindowOptions {
         title: app::NAME.into(),

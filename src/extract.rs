@@ -17,7 +17,7 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// Sucht 7-Zip: erst mitgeliefert, dann im System. Neben dem Anwendungsordner
 /// wird auch die Ebene darüber durchsucht (zentrales `Browser\Bin`).
 pub fn find_7zip(root: &Path) -> Option<PathBuf> {
-    let parent = root.parent().unwrap_or(root);
+    let parent = office::places::base(root);
     let candidates = [
         root.join("Bin").join("7zr.exe"),
         root.join("Bin").join("7z.exe"),

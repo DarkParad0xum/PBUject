@@ -1,6 +1,6 @@
 //! Fenster "Downloadquelle": ein eigener Spiegel statt der Document Foundation.
 
-use crate::source::{normal_url, DEFAULT_URL};
+use crate::source::{hint, own_url as chosen, DEFAULT_URL};
 use egui::{vec2, RichText, Ui};
 use frameject::dialog;
 use frameject::i18n::t;
@@ -14,14 +14,6 @@ pub fn title() -> &'static str {
 
 pub struct SourceDialog {
     text: String,
-}
-
-/// Leer und die eingebaute Adresse heißen: keine eigene.
-fn chosen(text: &str) -> crate::Result<Option<String>> {
-    if text.trim().is_empty() {
-        return Ok(None);
-    }
-    normal_url(text).map(|u| Some(u).filter(|u| u != DEFAULT_URL))
 }
 
 impl SourceDialog {
@@ -40,11 +32,7 @@ impl SourceDialog {
 
     fn content(&mut self, ui: &mut Ui) -> Option<Option<Option<String>>> {
         let pal = theme::current(ui.ctx());
-        let text = t(
-            "Ordner mit den Versionen, aufgebaut wie der von The Document Foundation. Auch die Prüfsumme kommt von dort, nimm also nur eine Quelle, der du vertraust. Vorabversionen gibt es nur, wenn der Ordner stable heißt und testing daneben liegt.",
-            "Folder with the versions, laid out like the one of The Document Foundation. The checksum comes from there too, so only use a source you trust. Preview versions need a folder called stable with testing next to it.",
-        );
-        ui.add(egui::Label::new(text).wrap());
+        ui.add(egui::Label::new(hint()).wrap());
         ui.add_space(6.0);
         ui.add(egui::TextEdit::singleline(&mut self.text).desired_width(f32::INFINITY));
         let result = chosen(&self.text);

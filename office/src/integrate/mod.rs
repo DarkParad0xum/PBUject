@@ -6,7 +6,7 @@ pub mod shortcuts;
 
 use crate::error::Result;
 use shortcuts::Place;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 /// Unter diesem Namen stehen Verknüpfungen und Dateitypen in Windows.
 const NAME: &str = "Portaject";
@@ -27,15 +27,24 @@ pub enum Status {
 fn status(target: Option<&Path>, ours: &Path) -> Status {
     match target {
         Some(p) if p.to_string_lossy().eq_ignore_ascii_case(&ours.to_string_lossy()) => Status::On,
-        Some(p) if !p.exists() => Status::Moved,
+        // Fehlt gleich das ganze Laufwerk, steckt es wohl nur gerade nicht. Derselbe Ordner unter anderem Buchstaben ist aber umgezogen
+        Some(p) if !p.exists() && (drive_there(p) || without_drive(p) == without_drive(ours)) => Status::Moved,
         _ => Status::Off,
     }
+}
+
+fn drive_there(p: &Path) -> bool {
+    p.ancestors().last().is_some_and(Path::exists)
+}
+
+fn without_drive(p: &Path) -> String {
+    p.components().filter(|c| !matches!(c, Component::Prefix(_))).collect::<PathBuf>().to_string_lossy().to_lowercase()
 }
 
 /// Dasselbe für Einträge von Liboject. Steckt nur sein USB-Laufwerk gerade nicht, ist es nicht umgezogen.
 fn former_status(target: Option<&Path>, ours: &Path) -> Status {
     match status(target, ours) {
-        Status::Moved if !target.and_then(|p| p.ancestors().last()).is_some_and(Path::exists) => Status::Off,
+        Status::Moved if !target.is_some_and(drive_there) => Status::Off,
         s => s,
     }
 }
@@ -73,10 +82,12 @@ mod tests {
 
     #[test]
     fn an_unplugged_drive_is_not_gone() {
-        let ours = Path::new(r"C:\neu\swriter.exe");
+        let ours = Path::new(r"C:\Liboject\swriter.exe");
         let free = ('D'..='Z').rev().map(|c| format!(r"{c}:\")).find(|d| !Path::new(d).exists()).unwrap();
         let away = Path::new(&free).join("Liboject").join("swriter.exe");
         assert_eq!((status(Some(&away), ours), former_status(Some(&away), ours)), (Status::Moved, Status::Off), "der eigene Ordner darf den Buchstaben wechseln");
+        let other = Path::new(&free).join("Kopie").join("swriter.exe");
+        assert_eq!(status(Some(&other), ours), Status::Off, "eine zweite Kopie auf dem Stick behält ihre Verknüpfungen");
         let gone = Path::new(r"C:\gibt es nicht\swriter.exe");
         assert_eq!((former_status(Some(gone), ours), former_status(Some(ours), ours), former_status(None, ours)), (Status::Moved, Status::On, Status::Off));
     }
