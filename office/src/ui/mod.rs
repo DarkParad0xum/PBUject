@@ -10,6 +10,7 @@ mod model;
 mod parts;
 mod settings;
 mod source;
+pub mod tiles;
 
 use crate::language;
 use crate::parts::{Dropped, Preset};

@@ -119,7 +119,7 @@ fn items(model: &Model, root: &Path) -> Vec<Item> {
         all.push(Item { channel: row.parent.is_some(), ..item(What::App(i), row.spec.short_name, starter_title(row.spec).into(), row.spec.key, present, entry) });
     }
     for (g, row) in model.guests.iter().enumerate() {
-        for p in Program::MAIN {
+        for p in Program::ALL {
             let present = row.present() && row.stand.programs.contains(&p);
             let mut one = item(What::Part(g, p), p.title(), format!("LibreOffice {}", p.title()), &p.title().to_lowercase(), present, Entry::of(p, &row.root));
             one.link.office = Some((row.root.clone(), p));
@@ -352,8 +352,10 @@ impl IntegrateDialog {
                 let r = row(ui);
                 let shift = if item.channel { 16.0 } else { 0.0 };
                 let color = if item.present { pal.text } else { pal.text_weak };
-                if let Some(icon) = icons.of(item.what) {
-                    let at = Rect::from_center_size(pos2(r.left() + 18.0 + shift, r.center().y), vec2(18.0, 18.0));
+                let at = Rect::from_center_size(pos2(r.left() + 18.0 + shift, r.center().y), vec2(18.0, 18.0));
+                if let What::Part(_, program) = item.what {
+                    office::ui::tiles::draw(ui.painter(), program, at, (!item.present).then_some(pal.tree_bg));
+                } else if let Some(icon) = icons.of(item.what) {
                     let tint = if item.present { egui::Color32::WHITE } else { egui::Color32::WHITE.gamma_multiply(0.4) };
                     ui.painter().image(icon.id(), at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), tint);
                 }
@@ -423,11 +425,10 @@ fn pin_button(ui: &mut Ui, x: &std::ops::RangeInclusive<f32>, row: Rect, art: Ar
     resp.clicked()
 }
 
-/// Symbole der Zeilen, wie in der Übersicht.
+/// Symbole der Zeilen, wie in der Übersicht. Die der Office-Programme werden gezeichnet.
 pub struct Icons<'a> {
     pub own: &'a TextureHandle,
     pub apps: &'a [TextureHandle],
-    pub guests: &'a [TextureHandle],
 }
 
 impl Icons<'_> {
@@ -435,7 +436,7 @@ impl Icons<'_> {
         match what {
             What::Portaject => Some(self.own),
             What::App(i) => self.apps.get(i),
-            What::Part(g, _) => self.guests.get(g),
+            What::Part(..) => None,
         }
     }
 }

@@ -19,7 +19,7 @@ N = 1024  # Zeichenfläche, danach verkleinert
 SIZES = (16, 24, 32, 48, 64, 128, 256)
 CHANNELS = ["brave-beta", "brave-nightly", "chrome-beta", "chrome-dev", "chrome-canary", "edge-beta", "edge-dev", "edge-canary", "opera-gx", "opera-developer",
             "firefox-beta", "firefox-devedition", "firefox-nightly", "firefox-esr", "thunderbird-beta", "thunderbird-daily", "thunderbird-esr", "iron", "librewolf",
-            "vivaldi", "vivaldi-snapshot", "waterfox", "zen", "zen-twilight"]
+            "vivaldi", "vivaldi-snapshot", "waterfox", "zen", "zen-twilight", "floorp", "floorp-daylight"]
 ESR = ("ESR", (64, 78, 100), "white")
 LABELS = {"firefox-beta": ("BETA", (60, 220, 205), (12, 40, 60)), "firefox-esr": ESR, "thunderbird-esr": ESR}
 

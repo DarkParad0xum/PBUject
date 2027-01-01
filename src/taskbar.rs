@@ -207,6 +207,8 @@ mod tests {
             (r"C:\t2\Firefox\App", "544CD478CA17374D"),
             (r"C:\t2\Firefox\Beta", "CB27E8D082F0A9BF"),
             (r"C:\t2\Waterfox\App", "46A8C00737480281"),
+            (r"C:\t\Portaject\Floorp\App", "F0AB336BA1BECADD"),
+            (r"C:\t\Portaject\Floorp\Daylight", "6ECA41CAE002C37F"),
             (r"C:\t2\Thunderbird\App", "BB6E3FECD5AA03B1"),
             (r"C:\ein ganz langer Ordner mit Größe\und noch einer darunter\Firefox\App", "F9AE6E482C07A26B"),
         ] {

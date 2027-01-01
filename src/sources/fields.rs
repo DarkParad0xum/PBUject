@@ -66,6 +66,8 @@ pub enum Kind {
     /// Nightly und Daily: Verzeichnis mit täglich überschriebenen Dateien
     MozillaNightly,
     GitHub,
+    /// Auch Vorabversionen, für Floorp Daylight
+    GitHubPreview,
     /// Ein festes Release mit ausgetauschter Datei
     GitHubRolling,
     LibreWolf,
@@ -188,7 +190,8 @@ impl Source {
             Kind::Opera => opera::fetch_release(v("verzeichnis"), v("datei"), v("ausweich"), v("produkt")),
             Kind::Mozilla => mozilla::fetch_release(v("adresse"), v("pruefsummen"), lang),
             Kind::MozillaNightly => nightly::fetch_release(v("verzeichnis"), lang),
-            Kind::GitHub => github::fetch_release(v("adresse"), v("endung")),
+            Kind::GitHub => github::fetch_release(v("adresse"), v("endung"), false),
+            Kind::GitHubPreview => github::fetch_release(v("adresse"), v("endung"), true),
             Kind::GitHubRolling => github::fetch_rolling(v("adresse"), v("endung")),
             Kind::Waterfox => waterfox::fetch_release(v("adresse"), v("paket")),
             Kind::Vivaldi => vivaldi::fetch_release(v("adresse")),

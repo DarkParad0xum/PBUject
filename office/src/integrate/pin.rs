@@ -28,7 +28,7 @@ pub fn available() -> bool {
 }
 
 pub fn from_arg(name: &str) -> Option<Program> {
-    Program::MAIN.into_iter().find(|p| p.title().eq_ignore_ascii_case(name))
+    Program::ALL.into_iter().find(|p| p.title().eq_ignore_ascii_case(name))
 }
 
 /// Womit das kleine Fenster endet: angeheftet, oder in Windows mit Nein beantwortet
@@ -62,7 +62,7 @@ mod tests {
 
     #[test]
     fn programme_nach_namen() {
-        assert_eq!([from_arg("writer"), from_arg("Draw"), from_arg("base"), from_arg("quatsch"), from_arg("")], [Some(Program::Writer), Some(Program::Draw), None, None, None]);
+        assert_eq!([from_arg("writer"), from_arg("Draw"), from_arg("base"), from_arg("quatsch"), from_arg("")], [Some(Program::Writer), Some(Program::Draw), Some(Program::Base), None, None]);
     }
 
     #[test]

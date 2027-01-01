@@ -105,6 +105,8 @@ fn app_icon(key: &str) -> &'static [u8] {
         "vivaldi-snapshot" => include_bytes!("../../assets/apps/vivaldi-snapshot.png"),
         "waterfox" => include_bytes!("../../assets/apps/waterfox.png"),
         "zen" => include_bytes!("../../assets/apps/zen.png"),
+        "floorp" => include_bytes!("../../assets/apps/floorp.png"),
+        "floorp-daylight" => include_bytes!("../../assets/apps/floorp-daylight.png"),
         "zen-twilight" => include_bytes!("../../assets/apps/zen-twilight.png"),
         "iron" => include_bytes!("../../assets/apps/iron.png"),
         "thunderbird" => include_bytes!("../../assets/apps/thunderbird.png"),
@@ -182,6 +184,8 @@ struct Cells {
     /// Stand und Text für Maus und Vorlesen. Einzelne Programme haben keinen eigenen.
     state: Option<(Light, String, String)>,
     icon: Option<egui::TextureId>,
+    /// Statt `icon`, das Symbol wird gezeichnet
+    program: Option<Program>,
     name: &'static str,
     installed: String,
     available: String,
@@ -216,6 +220,7 @@ impl Cells {
             indent: row.parent.is_some(),
             state: Some(state),
             icon,
+            program: None,
             name,
             installed: row.installed.clone(),
             available,
@@ -234,6 +239,7 @@ impl Cells {
             indent: false,
             state: Some(Cells::state(row.view.light, row.note.as_ref(), name, name, &row.installed, &available)),
             icon,
+            program: None,
             name,
             installed: row.installed.clone(),
             available,
@@ -244,7 +250,7 @@ impl Cells {
     }
 
     fn part(program: Program, busy: bool) -> Cells {
-        Cells { arrow: None, indent: true, state: None, icon: None, name: program.title(), installed: String::new(), available: String::new(), news: false, start: !busy, action: None }
+        Cells { arrow: None, indent: true, state: None, icon: None, program: Some(program), name: program.title(), installed: String::new(), available: String::new(), news: false, start: !busy, action: None }
     }
 }
 
@@ -495,8 +501,11 @@ impl App {
                 }
                 let shift = if cells.indent { ARROW_W } else { 0.0 };
                 let left = r.left() + ARROW_W + shift;
+                let at = Rect::from_center_size(pos2(left + 35.0, r.center().y), vec2(18.0, 18.0));
+                if let Some(program) = cells.program {
+                    office::ui::tiles::draw(ui.painter(), program, at, None);
+                }
                 if let Some(icon) = cells.icon {
-                    let at = Rect::from_center_size(pos2(left + 35.0, r.center().y), vec2(18.0, 18.0));
                     ui.painter().image(icon, at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), egui::Color32::WHITE);
                 }
                 line(ui, Rect::from_x_y_ranges(x_name + shift..=x_installed - value_w + 12.0, r.y_range()), Align2::LEFT_CENTER, cells.name, body.clone(), pal.text);
@@ -657,7 +666,7 @@ impl App {
         }
         if let Some(mut d) = self.integrate.take() {
             let mut open = true;
-            d.show(ctx, &mut open, &self.model, &Icons { own: &self.own_icon, apps: &self.icons, guests: &self.guest_icons });
+            d.show(ctx, &mut open, &self.model, &Icons { own: &self.own_icon, apps: &self.icons });
             if open {
                 self.integrate = Some(d);
             }

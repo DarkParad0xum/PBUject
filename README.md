@@ -50,7 +50,8 @@ Each row shows the installed and the available version:
 
 `Install` and `Update` handle a single row, `Update all` goes through everything that is installed and out of date.
 
-Applications are grouped into `Browser Apps`, `Mail Apps` and `Office Apps`. The arrow in front of a row unfolds the other channels. Installed channels stay visible when folded.
+Applications are grouped into `Browser Apps (Chromium)`, `Browser Apps (Firefox)`, `Mail Apps` and `Office Apps`. The two browser
+groups tell what a browser is based on. The arrow in front of a row unfolds the other channels. Installed channels stay visible when folded.
 
 | Application | Channels |
 | --- | --- |
@@ -60,9 +61,10 @@ Applications are grouped into `Browser Apps`, `Mail Apps` and `Office Apps`. The
 | Vivaldi | Snapshot |
 | Firefox | Beta, Developer Edition, Nightly, ESR |
 | Zen | Twilight |
+| Floorp | Daylight |
 | Thunderbird | Beta, Daily, ESR |
 
-The menu behind the three lines next to the icon holds themes (light and dark), font, font size, the language of Portaject itself and:
+The `Menu` at the top left holds themes (light and dark), font, font size, the language of Portaject itself and:
 
 - **Browser language:** per application and channel, see below.
 - **Download sources:** the addresses and IDs Portaject uses to ask for new versions. If a maker changes something, you can
@@ -88,6 +90,7 @@ application and channel:
 - **Brave, Chrome, Chromium, Ungoogled Chromium, Iron, Edge, Opera, Vivaldi, Waterfox, Zen:** The package contains all languages, the choice takes effect at the next start.
 - **Firefox, Thunderbird:** Each language is a separate package. After changing it, the overview offers `Change language`,
   nothing is downloaded on its own. The profile is kept.
+- **Floorp:** The package is in English. Floorp downloads the language pack for the chosen language from Mozilla at the next start.
 - **LibreWolf** is only available in English. You can add other languages as language packs in LibreWolf itself.
 
 ![Browser language window](docs/screenshots/en/browser-language.png)
@@ -195,7 +198,7 @@ Portaject\
 │   ├── App\                    LibreOffice, replaced completely with every update
 │   ├── Paket\                  only with "Keep installation file"
 │   └── Profile\                your LibreOffice profile
-└── Chrome\  Chromium\  Ungoogled Chromium\  Iron\  Edge\  Opera\  Vivaldi\  Firefox\  LibreWolf\  Waterfox\  Zen\  Thunderbird\   (same layout)
+└── Chrome\  Chromium\  Ungoogled Chromium\  Iron\  Edge\  Opera\  Vivaldi\  Firefox\  LibreWolf\  Waterfox\  Zen\  Floorp\  Thunderbird\   (same layout)
 ```
 
 All paths are derived from the program folder at startup, the drive letter does not matter. This also applies to main
@@ -229,16 +232,16 @@ Created on the first start, for a channel as `launcher <channel>.json`:
 - **Iron:** SRWare publishes no checksum. Instead, all program files must carry a valid signature of the maker.
 - **Vivaldi:** There is no checksum for the current version. Portaject checks the signature of the installer before unpacking it,
   which covers everything in it.
-- **Self-update of the browsers:** Portaject turns it off in Firefox, Waterfox, Zen, Thunderbird and Vivaldi, otherwise the two would get in each other's
+- **Self-update of the browsers:** Portaject turns it off in Firefox, Waterfox, Zen, Floorp, Thunderbird and Vivaldi, otherwise the two would get in each other's
   way. LibreWolf ships that way, Iron has none. Chrome, Edge and Brave need a service for it that the portable copy does not
   set up. Opera has no reliable switch for it: if it updates itself, Portaject shows the old version until its own next installation.
 - **Network:** The proxy and the certificate store of Windows are used.
 - **Interrupted installation:** If the replacement is cut off halfway, Portaject restores the previous state at the next start.
 - **Outside the folder** Portaject only writes to the folders you chose under "Folders", what you choose under "Integrate into Windows" (pinning also creates the entry in the start menu), and after a crash a report to
   `%LOCALAPPDATA%\Portaject`. The browsers themselves leave a few entries of their own in the registry and in your user folder.
-- **Shortcuts of the browsers:** Firefox, Waterfox and Zen put shortcuts into the start menu on their own that open them without the portable
+- **Shortcuts of the browsers:** Firefox, Waterfox, Zen and Floorp put shortcuts into the start menu on their own that open them without the portable
   profile. Portaject turns that off and removes the ones that point to its folder.
-- **LibreWolf** needs the Microsoft Visual C++ Redistributable. If it is missing, Windows reports a missing `MSVCP140.dll`.
+- **LibreWolf and Floorp** need the Microsoft Visual C++ Redistributable. If it is missing, Windows reports a missing `MSVCP140.dll`.
 - **All sources** with addresses, IDs and checksums are listed in [docs/kanaele.md](docs/kanaele.md), those for LibreOffice in
   [docs/libreoffice.md](docs/libreoffice.md) (both in German).
 

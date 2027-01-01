@@ -51,6 +51,7 @@ $apps = @(
     @{ Bin = 'launcher_librewolf';   Dir = 'LibreWolf';   Exe = 'LibreWolf Portable.exe' },
     @{ Bin = 'launcher_waterfox';    Dir = 'Waterfox';    Exe = 'Waterfox Portable.exe' },
     @{ Bin = 'launcher_zen';         Dir = 'Zen';         Exe = 'Zen Portable.exe' },
+    @{ Bin = 'launcher_floorp';      Dir = 'Floorp';      Exe = 'Floorp Portable.exe' },
     @{ Bin = 'launcher_thunderbird'; Dir = 'Thunderbird'; Exe = 'Thunderbird Portable.exe' }
 )
 $extra = @(
@@ -67,6 +68,7 @@ $extra = @(
     @{ Bin = 'updater_librewolf';   Dir = 'LibreWolf';   Exe = 'Portable LibreWolf Updater.exe' },
     @{ Bin = 'updater_waterfox';    Dir = 'Waterfox';    Exe = 'Portable Waterfox Updater.exe' },
     @{ Bin = 'updater_zen';         Dir = 'Zen';         Exe = 'Portable Zen Updater.exe' },
+    @{ Bin = 'updater_floorp';      Dir = 'Floorp';      Exe = 'Portable Floorp Updater.exe' },
     @{ Bin = 'updater_thunderbird'; Dir = 'Thunderbird'; Exe = 'Portable Thunderbird Updater.exe' },
     # Hat keinen Starter: swriter.exe und die anderen finden ihr Profil selbst
     @{ Bin = 'updater_libreoffice'; Dir = 'LibreOffice'; Exe = 'Portable LibreOffice Updater.exe'; NurHier = $true }
@@ -86,6 +88,7 @@ $starter = @(
     @{ Bin = 'launcher_opera_developer';    Exe = 'Opera Developer Portable.exe' },
     @{ Bin = 'launcher_vivaldi_snapshot';   Exe = 'Vivaldi Snapshot Portable.exe' },
     @{ Bin = 'launcher_zen_twilight';       Exe = 'Zen Twilight Portable.exe' },
+    @{ Bin = 'launcher_floorp_daylight';    Exe = 'Floorp Daylight Portable.exe' },
     @{ Bin = 'launcher_firefox_beta';       Exe = 'Firefox Beta Portable.exe' },
     @{ Bin = 'launcher_firefox_devedition'; Exe = 'Firefox Developer Edition Portable.exe' },
     @{ Bin = 'launcher_firefox_nightly';    Exe = 'Firefox Nightly Portable.exe' },

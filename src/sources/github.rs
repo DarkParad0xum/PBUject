@@ -1,7 +1,7 @@
-//! Beide Chromium, Versionsabfrage über die GitHub-Releases.
+//! Beide Chromium, Zen und Floorp, Versionsabfrage über die GitHub-Releases.
 //!
 //! Genommen wird die höchste Versionsnummer, nicht die erste der Liste: deren Reihenfolge stimmt
-//! nicht immer. Vorabversionen, Entwürfe und Ausgaben ohne passende Datei zählen nicht.
+//! nicht immer. Entwürfe und Ausgaben ohne passende Datei zählen nie, Vorabversionen nur auf Wunsch.
 
 use crate::error::{PortableError, Result};
 use crate::net::read_json_url;
@@ -25,10 +25,10 @@ fn version(tag: &str) -> &str {
     }
 }
 
-fn release(item: &Value, suffix: &str) -> Option<Release> {
+fn release(item: &Value, suffix: &str, previews: bool) -> Option<Release> {
     let flag = |k: &str| item.get(k).and_then(Value::as_bool).unwrap_or(false);
     let version = version(text(item, "tag_name"));
-    if flag("prerelease") || flag("draft") || version_key(version).is_empty() {
+    if flag("prerelease") && !previews || flag("draft") || version_key(version).is_empty() {
         return None;
     }
     let assets = item.get("assets").and_then(Value::as_array)?;
@@ -46,11 +46,11 @@ fn release(item: &Value, suffix: &str) -> Option<Release> {
 }
 
 /// Liste der Ausgaben oder eine einzelne (`…/releases/latest`).
-pub fn newest(data: &Value, suffix: &str) -> Result<Release> {
+pub fn newest(data: &Value, suffix: &str, previews: bool) -> Result<Release> {
     let items = data.as_array().map_or(std::slice::from_ref(data), Vec::as_slice);
     items
         .iter()
-        .filter_map(|i| release(i, suffix))
+        .filter_map(|i| release(i, suffix, previews))
         .max_by_key(|r| version_key(&r.build))
         .ok_or_else(|| PortableError(tf("In den Veröffentlichungen fehlt eine Datei mit der Endung '{}'.", "The releases contain no file ending in '{}'.", &[suffix])))
 }
@@ -60,9 +60,8 @@ pub fn newest(data: &Value, suffix: &str) -> Result<Release> {
 fn rolling(item: &Value, suffix: &str) -> Option<Release> {
     let version = text(item, "name").split_whitespace().find(|w| w.contains('.') && w.starts_with(|c: char| c.is_ascii_digit()))?;
     let mut plain = item.clone();
-    plain["prerelease"] = false.into();
     plain["tag_name"] = version.into();
-    let found = release(&plain, suffix)?;
+    let found = release(&plain, suffix, true)?;
     let assets = item.get("assets")?.as_array()?;
     let changed = text(assets.iter().find(|a| text(a, "name") == found.filename)?, "updated_at");
     // 2026-12-30T00:16:13Z
@@ -76,8 +75,8 @@ pub fn fetch_rolling(address: &str, suffix: &str) -> Result<Release> {
         .ok_or_else(|| PortableError(tf("In den Veröffentlichungen fehlt eine Datei mit der Endung '{}'.", "The releases contain no file ending in '{}'.", &[suffix])))
 }
 
-pub fn fetch_release(list: &str, suffix: &str) -> Result<Release> {
-    newest(&read_json_url(list)?, suffix)
+pub fn fetch_release(list: &str, suffix: &str, previews: bool) -> Result<Release> {
+    newest(&read_json_url(list)?, suffix, previews)
 }
 
 #[cfg(test)]
@@ -103,7 +102,7 @@ mod tests {
             item("v159.0.8154.113-r1739869", "mini_installer.exe"),
             item("v159.0.8154.108-r1739869", "mini_installer.exe"),
         ]);
-        let r = newest(&list, "mini_installer.exe").unwrap();
+        let r = newest(&list, "mini_installer.exe", false).unwrap();
         assert_eq!((r.build.as_str(), r.display.as_str(), r.size, r.checksum.as_str()), ("159.0.8154.113", "159.0.8154.113", 5, HASH));
         assert_eq!(r.urls, ["https://x/v159.0.8154.113-r1739869"]);
     }
@@ -111,10 +110,28 @@ mod tests {
     #[test]
     fn ungoogled_fixture() {
         let v: Value = serde_json::from_slice(include_bytes!("../../tests/fixtures/ungoogled_latest.json")).unwrap();
-        let r = newest(&v, "_windows_x64.zip").unwrap();
+        let r = newest(&v, "_windows_x64.zip", false).unwrap();
         assert_eq!(r.build, v["tag_name"].as_str().unwrap(), "Kennung bestehender Installationen");
         assert!(r.checksum.len() == 64 && r.size > 10_000_000 && r.urls[0].ends_with(&r.filename));
         assert_eq!(version("159.0.8154.112-1.1"), "159.0.8154.112-1.1");
+    }
+
+    /// Floorp führt beides in einer Liste, auseinander hält sie nur der Dateiname.
+    #[test]
+    fn floorp_and_its_preview() {
+        let file = |kind: &str| format!("floorp-{kind}windows-x86_64.installer.exe");
+        let preview = |tag: &str| {
+            let mut i = item(tag, &file("daylight-"));
+            i["prerelease"] = json!(true);
+            i
+        };
+        let list = json!([preview("v12.21.6-daylight.2"), item("v12.21.6", &file("")), preview("v12.21.6-daylight.1"), item("v12.21.5", &file(""))]);
+        assert_eq!(newest(&list, &file(""), false).unwrap().build, "12.21.6");
+        assert_eq!(newest(&list, &file("daylight-"), true).unwrap().display, "12.21.6-daylight.2");
+        assert!(newest(&list, &file("daylight-"), false).is_err());
+        use crate::version::{compare_versions, Verdict};
+        assert_eq!(compare_versions("12.21.6-daylight.1", "12.21.6-daylight.2"), Verdict::Older);
+        assert_eq!(compare_versions("12.21.6-daylight.9", "12.22.0-daylight.1"), Verdict::Older);
     }
 
     #[test]
@@ -138,10 +155,10 @@ mod tests {
     #[test]
     fn ohne_treffer() {
         for bad in [json!([]), json!({}), json!("x"), json!([{"tag_name": "1.0", "assets": null}]), json!({"message": "Not Found"})] {
-            assert!(newest(&bad, ".exe").unwrap_err().0.contains("'.exe'"), "{bad}");
+            assert!(newest(&bad, ".exe", false).unwrap_err().0.contains("'.exe'"), "{bad}");
         }
         let mut no_hash = item("1.0", "a.exe");
         no_hash["assets"][1]["digest"] = json!("md5:ab");
-        assert_eq!(newest(&no_hash, ".exe").unwrap().checksum, "");
+        assert_eq!(newest(&no_hash, ".exe", false).unwrap().checksum, "");
     }
 }

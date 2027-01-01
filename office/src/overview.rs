@@ -102,7 +102,9 @@ pub fn update(root: &Path, offer: &Offer, on_step: &mut dyn FnMut(Step)) -> Resu
     if offer.gone || wish != offer.wish || now != Action::Update {
         return Err(install::changed());
     }
-    install::install(root, &offer.release, &wish, &windows, on_step)
+    install::install(root, &offer.release, &wish, &windows, on_step)?;
+    crate::integrate::drop_missing(root);
+    Ok(())
 }
 
 #[cfg(test)]

@@ -5,6 +5,7 @@ use super::model::{Action, Model};
 use super::parts::PartsDialog;
 use super::settings::Settings;
 use super::source::{self, SourceDialog};
+use super::tiles::Tiles;
 use crate::integrate;
 use crate::config::Wish;
 use crate::language;
@@ -58,6 +59,7 @@ pub struct App {
     source: Option<SourceDialog>,
     /// Code und Name aller Sprachen, nach dem Namen sortiert
     languages: Vec<(String, String)>,
+    tiles: Tiles,
     shot: Option<Shot>,
 }
 
@@ -99,7 +101,7 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     pub fn new(hwnd: isize, icon: egui::IconData, model: Model, settings: Settings, file: PathBuf, root: PathBuf, shot: Option<Shot>) -> App {
         let languages = language::named(LANGUAGES.iter().map(|l| l.to_string()).collect());
-        App { model, parts: None, integrate: None, source: None, languages, stored: settings.clone(), settings, file, root, title_bar: TitleBar::new(hwnd, icon.clone()), hwnd, about: About::new(icon), show_about: false, open_menu: false, ask_scope: false, message: None, shot }
+        App { model, parts: None, integrate: None, source: None, languages, stored: settings.clone(), settings, file, root, title_bar: TitleBar::new(hwnd, icon.clone()), hwnd, about: About::new(icon), show_about: false, open_menu: false, ask_scope: false, message: None, tiles: Tiles::default(), shot }
     }
 
     /// Einen Dialog nach Namen öffnen (`--dialog`, für Fotos).
@@ -300,17 +302,26 @@ impl App {
     }
 
     fn programs(&mut self, ui: &mut Ui) {
+        // Abgewählte Programme fehlen ganz, vor der ersten Installation sind alle zu sehen
+        let shown: Vec<Program> = Program::ALL.into_iter().filter(|p| self.model.installed.is_none() || self.model.present.contains(p)).collect();
+        let gap = ui.spacing().item_spacing.x;
+        let count = shown.len().max(1);
+        let w = ((ui.available_width() - gap * (count - 1) as f32) / count as f32).floor();
+        let wide = |n: usize| w * n as f32 + gap * (n - 1) as f32;
         ui.horizontal(|ui| {
-            let gap = ui.spacing().item_spacing.x;
-            let w = ((ui.available_width() - gap * (Program::ALL.len() - 1) as f32) / Program::ALL.len() as f32).floor();
-            for p in Program::ALL {
-                // Abgewählte Programme fehlen ganz, vor der ersten Installation sind alle zu sehen
-                if self.model.installed.is_some() && !self.model.present.contains(&p) {
-                    continue;
-                }
+            // Mittig über den anderen, bei gerader Anzahl so breit wie die beiden in der Mitte
+            let own = wide(2 - count % 2);
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.add_space((wide(count) - own) / 2.0);
+            if self.tiles.wide(ui, "LibreOffice", self.model.installed.is_some() && !self.model.busy, own).clicked() {
+                self.model.start(None);
+            }
+        });
+        ui.horizontal(|ui| {
+            for p in shown {
                 let on = self.model.present.contains(&p) && !self.model.busy;
-                if icon_button_sized(ui, Art::Play, p.title(), on, vec2(w, 34.0)).clicked() {
-                    self.model.start(p);
+                if Tiles::tall(ui, p, on, w).clicked() {
+                    self.model.start(Some(p));
                 }
             }
         });

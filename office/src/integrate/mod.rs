@@ -66,6 +66,13 @@ pub fn state(root: &Path) -> State {
     State { desktop: shortcuts::state(Place::Desktop, root), start_menu: shortcuts::state(Place::StartMenu, root), file_types: filetypes::state(root) }
 }
 
+/// Nach dem Einrichten: Verknüpfungen auf Programme, die jetzt fehlen, etwa das abgewählte Base.
+pub fn drop_missing(root: &Path) {
+    for place in [Place::Desktop, Place::StartMenu] {
+        shortcuts::drop_missing(place, root);
+    }
+}
+
 /// Zieht nach, was noch auf den alten Ordner zeigt.
 pub fn repair(root: &Path) -> Result<()> {
     shortcuts::repair(Place::Desktop, root)?;

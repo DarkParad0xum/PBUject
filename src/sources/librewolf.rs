@@ -14,7 +14,7 @@ fn first_word(text: &str) -> &str {
 }
 
 pub fn fetch_release(list: &str, suffix: &str) -> Result<Release> {
-    let mut release = github::newest(&read_json_url(list)?, suffix)?;
+    let mut release = github::newest(&read_json_url(list)?, suffix, false)?;
     let req = Request { user_agent: USER_AGENT, headers: &[], timeout_ms: TIMEOUT_MS };
     let url = &release.urls[0];
     release.size = head(url, &req)?.content_length.unwrap_or(0);
@@ -36,7 +36,7 @@ mod tests {
             asset("librewolf-162.0.1-1-windows-x86_64-package.zip.sha256sum"),
             asset("librewolf-162.0.1-1-windows-x86_64-portable.zip"),
             asset("librewolf-162.0.1-1-windows-x86_64-package.zip")]}]);
-        let r = github::newest(&list, "-windows-x86_64-package.zip").unwrap();
+        let r = github::newest(&list, "-windows-x86_64-package.zip", false).unwrap();
         assert_eq!((r.build.as_str(), r.urls[0].as_str()), ("162.0.1-1", "https://dl/librewolf-162.0.1-1-windows-x86_64-package.zip"));
         assert_eq!((first_word("ab12\n"), first_word("ab12 *x.zip"), first_word("")), ("ab12", "ab12", ""));
     }

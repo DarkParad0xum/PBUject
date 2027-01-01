@@ -16,7 +16,7 @@ pub enum Program {
 
 impl Program {
     pub const ALL: [Program; 6] = [Program::Writer, Program::Calc, Program::Impress, Program::Draw, Program::Base, Program::Math];
-    /// Für Verknüpfungen, Dateitypen und die Taskleiste
+    /// Sind immer installiert. Haben alle eine Verknüpfung, gilt der Haken dafür als gesetzt.
     pub const MAIN: [Program; 4] = [Program::Writer, Program::Calc, Program::Impress, Program::Draw];
 
     /// Eigenname, in jeder Sprache gleich.

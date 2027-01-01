@@ -21,6 +21,7 @@ sind die Kennungen und Adressen. Die x86-Kennungen stammen aus einer Aufstellung
 | LibreWolf | (nur ein Kanal) | |
 | Waterfox | (nur ein Kanal) | |
 | Zen | Twilight | |
+| Floorp | Daylight | |
 | Thunderbird | Beta, ESR, Daily | |
 
 Alle lebenden Kanäle außer Iron und Vivaldi liefern eine Prüfsumme, SHA-256 oder bei Waterfox SHA-512. Bei Iron und Vivaldi
@@ -268,6 +269,23 @@ Release `twilight-1`, dessen Dateien ausgetauscht werden. Die Version steht nur 
 
 ---
 
+## Floorp
+
+Live geprüft am 01.01.2027. GitHub-Releases von `Floorp-Projects/Floorp`, SHA-256 im Feld `digest`. Stabil und **Daylight** (Tag
+`v12.21.6-daylight.1`, als Vorabversion markiert, auf Firefox Beta) stehen in einer Liste, auseinander hält sie nur der Dateiname:
+`floorp-windows-x86_64.installer.exe` und `floorp-daylight-windows-x86_64.installer.exe`. Daylight gibt es seit dem 19.12.2026.
+Die exe heißen `floorp.exe` und `floorp-daylight.exe`.
+
+`application.ini` nennt bei stabil `12.21.6@162.0.1`, also Floorp und Firefox, bei Daylight nur `163.0`. Angezeigt und verglichen wird
+die Version des Releases.
+
+Das Paket enthält nur `en-US`. Beim Start lädt Floorp selbst das Sprachpaket von Mozilla (`I18n-Utils.sys.mjs`): das zur Sprache aus
+`RequestedLocales`, ohne diese Vorgabe das zur Sprache von Windows.
+Ohne die Microsoft Visual C++ Redistributable startet Floorp nicht, `MSVCP140.dll` und die anderen liegen dem Paket nicht bei.
+Floorp prüft selbst auf neue Versionen (`NoranekoUpdateChecker.sys.mjs`) und stößt damit den Updater von Firefox an.
+
+---
+
 ## Mozilla Thunderbird
 
 Gleicher Weg wie Firefox. **Großschreibung beachten:** `Thunderbird-latest` und
@@ -296,7 +314,7 @@ Brave, Chrome, Chromium, Ungoogled Chromium, Iron, Edge, Opera und Vivaldi (geme
 `--lang=<code>` beim Start an, in allen Kanälen gemessen am 26.12.2026. Der Parameter wirkt nur für diesen Start, ohne ihn gilt
 die Sprache von Windows. Vorhandene Sprachen sind die `.pak` in `locales` oder `Locales`, bei Opera in `localization`.
 
-**Eigene Verknüpfungen:** Firefox, Waterfox und Zen legen beim ersten Start "... Privater Modus" ins Startmenü und lassen Windows
+**Eigene Verknüpfungen:** Firefox, Waterfox, Zen und Floorp legen beim ersten Start "... Privater Modus" ins Startmenü und lassen Windows
 fragen, ob sie an die Taskleiste sollen (Zen legt dafür auch `Zen.lnk` an). Beides zeigt auf die exe und startet ohne das portable Profil.
 `src/policy.rs` schaltet es über die Einstellungen `browser.privacySegmentation.createdShortcut` und `browser.bypassAutoTriggerActions` ab.
 
@@ -326,7 +344,7 @@ in der Verknüpfung des Starters, sind angeheftetes Symbol und Fenster eins.
 | Anwendung | Kennung |
 | --- | --- |
 | Brave, Chrome, Edge, Vivaldi samt Kanälen | `<Name>.<Base32 der MD5 der SID>.<Profilordner>.Default`, jeder Teil auf 31 Zeichen gekürzt. Edge heißt `MSEdgeInternal` |
-| Firefox, LibreWolf, Waterfox, Zen, Thunderbird | CityHash64 (Version 1) des Programmordners in UTF-16 |
+| Firefox, LibreWolf, Waterfox, Zen, Floorp, Thunderbird | CityHash64 (Version 1) des Programmordners in UTF-16 |
 | Opera | keine, Windows nimmt den Pfad der exe. Damit lässt sich nichts anheften, sie bekommt eine eigene und zeigt angeheftet zwei Symbole |
 | Chromium, Ungoogled Chromium, Iron | alle drei `Chromium...`, sie bekommen eine eigene und zeigen angeheftet zwei Symbole |
 

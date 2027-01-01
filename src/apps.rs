@@ -15,7 +15,10 @@ const THUNDERBIRD_SUMS: &str = "https://ftp.mozilla.org/pub/thunderbird/releases
 /// Gruppe in der Übersicht. Die Titel sind in beiden Sprachen gleich.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Category {
-    Browser,
+    /// Alles auf der Grundlage von Chromium
+    Chromium,
+    /// Alles auf der Grundlage von Firefox
+    Firefox,
     Mail,
     /// Bisher nur LibreOffice, siehe `ui/guest.rs`
     Office,
@@ -24,7 +27,8 @@ pub enum Category {
 impl Category {
     pub fn title(self) -> &'static str {
         match self {
-            Category::Browser => "Browser Apps",
+            Category::Chromium => "Browser Apps (Chromium)",
+            Category::Firefox => "Browser Apps (Firefox)",
             Category::Mail => "Mail Apps",
             Category::Office => "Office Apps",
         }
@@ -33,7 +37,7 @@ impl Category {
 
 const BASE: AppSpec = AppSpec {
     key: "",
-    category: Category::Browser,
+    category: Category::Chromium,
     folder_name: "",
     channel: None,
     app_title: "",
@@ -252,6 +256,7 @@ pub static VIVALDI_SNAPSHOT: AppSpec = channel!(VIVALDI_BASE, "vivaldi-snapshot"
 
 const FIREFOX_BASE: AppSpec = AppSpec {
     key: "firefox",
+    category: Category::Firefox,
     folder_name: "Firefox",
     app_title: "Firefox Portable Updater",
     heading: "Mozilla Firefox  ·  Release  ·  x64",
@@ -281,6 +286,7 @@ pub static FIREFOX_ESR: AppSpec = channel!(FIREFOX_BASE, "firefox-esr", "Firefox
 
 pub static LIBREWOLF: AppSpec = AppSpec {
     key: "librewolf",
+    category: Category::Firefox,
     folder_name: "LibreWolf",
     app_title: "LibreWolf Portable Updater",
     heading: "LibreWolf  ·  x64",
@@ -296,6 +302,7 @@ pub static LIBREWOLF: AppSpec = AppSpec {
 
 pub static WATERFOX: AppSpec = AppSpec {
     key: "waterfox",
+    category: Category::Firefox,
     folder_name: "Waterfox",
     app_title: "Waterfox Portable Updater",
     heading: "Waterfox  ·  x64",
@@ -316,6 +323,7 @@ pub static WATERFOX: AppSpec = AppSpec {
 
 const ZEN_BASE: AppSpec = AppSpec {
     key: "zen",
+    category: Category::Firefox,
     folder_name: "Zen",
     app_title: "Zen Portable Updater",
     heading: "Zen Browser  ·  Release  ·  x64",
@@ -330,6 +338,29 @@ const ZEN_BASE: AppSpec = AppSpec {
 pub static ZEN: AppSpec = ZEN_BASE;
 pub static ZEN_TWILIGHT: AppSpec = channel!(ZEN_BASE, "zen-twilight", "Zen", "Twilight", "Zen Browser",
     Source { kind: Kind::GitHubRolling, fields: &github_fields("https://api.github.com/repos/zen-browser/desktop/releases/tags/twilight-1", "zen.installer.exe") });
+
+const FLOORP_URL: &str = "https://api.github.com/repos/Floorp-Projects/Floorp/releases?per_page=30";
+const FLOORP_BASE: AppSpec = AppSpec {
+    key: "floorp",
+    category: Category::Firefox,
+    folder_name: "Floorp",
+    app_title: "Floorp Portable Updater",
+    heading: "Floorp  ·  Release  ·  x64",
+    app_name: "Floorp",
+    short_name: "Floorp",
+    exe_name: "floorp.exe",
+    state_filename: "floorp-portable.json",
+    source: Source { kind: Kind::GitHub, fields: &github_fields(FLOORP_URL, "floorp-windows-x86_64.installer.exe") },
+    profile_style: ProfileStyle::Mozilla,
+    ..BASE
+};
+pub static FLOORP: AppSpec = FLOORP_BASE;
+// Die exe heißt hier anders
+pub static FLOORP_DAYLIGHT: AppSpec = AppSpec {
+    exe_name: "floorp-daylight.exe",
+    ..channel!(FLOORP_BASE, "floorp-daylight", "Floorp", "Daylight", "Floorp",
+        Source { kind: Kind::GitHubPreview, fields: &github_fields(FLOORP_URL, "floorp-daylight-windows-x86_64.installer.exe") })
+};
 
 const THUNDERBIRD_BASE: AppSpec = AppSpec {
     key: "thunderbird",
@@ -363,7 +394,7 @@ pub struct Family {
 }
 
 /// Alles in der Reihenfolge der Übersicht, je Gruppe beisammen.
-pub static FAMILIES: [Family; 13] = [
+pub static FAMILIES: [Family; 14] = [
     Family { main: &BRAVE, channels: &[&BRAVE_BETA, &BRAVE_NIGHTLY] },
     Family { main: &CHROME, channels: &[&CHROME_BETA, &CHROME_DEV, &CHROME_CANARY] },
     Family { main: &CHROMIUM, channels: &[] },
@@ -376,6 +407,7 @@ pub static FAMILIES: [Family; 13] = [
     Family { main: &LIBREWOLF, channels: &[] },
     Family { main: &WATERFOX, channels: &[] },
     Family { main: &ZEN, channels: &[&ZEN_TWILIGHT] },
+    Family { main: &FLOORP, channels: &[&FLOORP_DAYLIGHT] },
     Family { main: &THUNDERBIRD, channels: &[&THUNDERBIRD_BETA, &THUNDERBIRD_DAILY, &THUNDERBIRD_ESR] },
 ];
 
@@ -398,11 +430,11 @@ mod tests {
     #[test]
     fn umfang_und_reihenfolge() {
         let mains: Vec<&str> = FAMILIES.iter().map(|f| f.main.key).collect();
-        assert_eq!(mains, ["brave", "chrome", "chromium-stable", "chromium", "iron", "edge", "opera", "vivaldi", "firefox", "librewolf", "waterfox", "zen", "thunderbird"]);
-        assert_eq!(all().count(), 13 + 19);
+        assert_eq!(mains, ["brave", "chrome", "chromium-stable", "chromium", "iron", "edge", "opera", "vivaldi", "firefox", "librewolf", "waterfox", "zen", "floorp", "thunderbird"]);
+        assert_eq!(all().count(), 14 + 20);
         let mut groups: Vec<&str> = all().map(|s| s.category.title()).collect();
         groups.dedup();
-        assert_eq!(groups, ["Browser Apps", "Mail Apps"], "jede Überschrift einmal, Kanäle bei ihrer Hauptzeile");
+        assert_eq!(groups, ["Browser Apps (Chromium)", "Browser Apps (Firefox)", "Mail Apps"], "jede Überschrift einmal, Kanäle bei ihrer Hauptzeile");
         assert!(FAMILIES.iter().all(|f| f.main.channel.is_none() && f.channels.iter().all(|c| c.channel.is_some() && c.folder_name == f.main.folder_name)));
     }
 
@@ -429,6 +461,7 @@ mod tests {
         assert_eq!(OPERA_GX.starters, ["Opera GX Portable.exe"]);
         assert_eq!(OPERA_GX.remove_after_install, ["opera_gx_splash.exe"]);
         assert_eq!(THUNDERBIRD_DAILY.default_extra_args, ["-no-remote"]);
+        assert_eq!((FLOORP.exe_name, FLOORP_DAYLIGHT.exe_name, FLOORP_DAYLIGHT.install_dirname), ("floorp.exe", "floorp-daylight.exe", "Daylight"));
     }
 
     #[test]
@@ -468,6 +501,18 @@ mod tests {
     fn jede_quelle_ist_pruefbar() {
         for s in all() {
             assert_eq!(s.signer.is_some(), s.source.kind.signed(), "{}", s.key);
+        }
+    }
+
+    #[test]
+    fn groups_by_engine() {
+        for s in all() {
+            let group = match s.profile_style {
+                ProfileStyle::Chromium => Category::Chromium,
+                ProfileStyle::Mozilla if s.folder_name == "Thunderbird" => Category::Mail,
+                ProfileStyle::Mozilla => Category::Firefox,
+            };
+            assert_eq!(s.category, group, "{}", s.key);
         }
     }
 

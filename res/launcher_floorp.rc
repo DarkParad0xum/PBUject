@@ -1,0 +1,3 @@
+#define PU_ICON "../icons/floorp.ico"
+#define PU_DESC "Floorp Portable"
+#include "common.rc"

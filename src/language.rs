@@ -42,7 +42,7 @@ pub static COMMON: &[&str] = &[
     "nb", "nl", "pl", "pt-BR", "pt-PT", "ro", "ru", "sk", "sr", "sv", "ta", "te", "th", "tr", "uk", "vi", "zh-CN", "zh-TW",
 ];
 
-/// Zen, aus `res/multilocale.txt` im Paket. Waterfox bringt alle Sprachen von Firefox mit.
+/// Zen, aus `res/multilocale.txt` im Paket. Waterfox bringt alle Sprachen von Firefox mit, Floorp lädt sie nach.
 pub static ZEN: &[&str] = &[
     "ar", "bg", "bs", "ca", "cs", "cy", "da", "de", "el", "en-GB", "en-US", "es-ES", "et", "fa", "fi", "fr", "ga-IE", "he", "hu", "id", "is", "it", "ja",
     "ko", "lt", "nb-NO", "nl", "nn-NO", "pl", "pt-BR", "pt-PT", "ro", "ru", "sk", "sv-SE", "th", "tr", "uk", "vi", "zh-CN", "zh-TW",
@@ -55,7 +55,7 @@ pub enum Support {
     Package,
     /// Alle Sprachen in einem Paket, gewählt beim Start
     Switch,
-    /// Alle Sprachen in einem Paket, gewählt über `policies.json`, siehe [`crate::policy`]
+    /// Gewählt über `policies.json`, siehe [`crate::policy`]. Alle Sprachen in einem Paket, nur Floorp lädt sein Sprachpaket selbst nach
     Policy,
     EnglishOnly,
 }

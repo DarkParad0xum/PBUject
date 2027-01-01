@@ -216,10 +216,9 @@ fn remove_strays_in(dir: &Path, stray: impl Fn(&Found) -> bool) {
 }
 
 fn state_in([now, former]: &[Spot; 2], root: &Path) -> Status {
-    let all = Program::MAIN.map(|p| now.status(p, root));
-    if all.contains(&Status::Moved) || Program::MAIN.iter().any(|p| former.status(*p, root) == Status::Moved) {
+    if Program::ALL.into_iter().any(|p| [now, former].iter().any(|s| s.status(p, root) == Status::Moved)) {
         Status::Moved
-    } else if all.iter().all(|s| *s == Status::On) {
+    } else if Program::MAIN.into_iter().all(|p| now.status(p, root) == Status::On) {
         Status::On
     } else {
         // Einzelne legt auch das Anheften an, das ist noch kein gesetzter Haken
@@ -238,22 +237,37 @@ fn drop_former(former: &Spot, p: Program, root: &Path) -> Result<bool> {
 
 /// Zieht nur vorhandene Verknüpfungen nach.
 fn repair_in([now, former]: &[Spot; 2], root: &Path) -> Result<()> {
-    for p in Program::MAIN {
+    for p in Program::ALL {
         if former.status(p, root) == Status::Moved || now.status(p, root) == Status::Moved {
-            Entry::of(p, root).set(&now.dir, true)?;
+            Entry::of(p, root).set(&now.dir, p.exe(root).is_file())?;
             drop_former(former, p, root)?;
         }
     }
     Ok(())
 }
 
+/// Ohne das Programm gibt es auch keine Verknüpfung.
 fn set_one_in([now, former]: &[Spot; 2], p: Program, root: &Path, on: bool) -> Result<()> {
-    Entry::of(p, root).set(&now.dir, on)?;
+    Entry::of(p, root).set(&now.dir, on && p.exe(root).is_file())?;
     drop_former(former, p, root).map(drop)
 }
 
 fn set_in(spots: &[Spot; 2], root: &Path, on: bool) -> Result<()> {
-    Program::MAIN.into_iter().try_for_each(|p| set_one_in(spots, p, root, on))
+    Program::ALL.into_iter().try_for_each(|p| set_one_in(spots, p, root, on))
+}
+
+fn drop_missing_in(now: &Spot, root: &Path) {
+    for p in Program::ALL.into_iter().filter(|p| !p.exe(root).is_file() && now.status(*p, root) == Status::On) {
+        let _ = std::fs::remove_file(now.link(p));
+    }
+}
+
+pub fn drop_missing(place: Place, root: &Path) {
+    if let Ok(b) = base(place) {
+        let spots = spots(place, &b);
+        drop_missing_in(&spots[0], root);
+        tidy(place, &spots);
+    }
 }
 
 fn one_in([now, former]: &[Spot; 2], p: Program, root: &Path) -> Status {
@@ -315,7 +329,7 @@ mod tests {
     fn root(base: &Path, name: &str) -> PathBuf {
         let root = base.join(name);
         std::fs::create_dir_all(root.join("App/program")).unwrap();
-        for p in Program::MAIN {
+        for p in Program::ALL {
             std::fs::write(p.exe(&root), "x").unwrap();
         }
         root
@@ -330,7 +344,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("Writer.lnk"), "fremd").unwrap();
         set_in(&desk, &first, true).unwrap();
-        assert_eq!((state_in(&desk, &first), std::fs::read_dir(&dir).unwrap().count()), (Status::On, 5));
+        assert_eq!((state_in(&desk, &first), std::fs::read_dir(&dir).unwrap().count()), (Status::On, 7));
         assert_eq!(read_link(&dir.join("Calc (Portaject).lnk")).unwrap(), Program::Calc.exe(&first));
         // Eine zweite Kopie sieht fremde Verknüpfungen und lässt sie in Ruhe
         let second = root(&base, "zweite");
@@ -346,6 +360,25 @@ mod tests {
         set_in(&desk, &moved, false).unwrap();
         let left: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(left, ["Writer.lnk"]);
+    }
+
+    /// Nur was installiert ist, und wer schon die vier von früher hat, behält den Haken.
+    #[test]
+    fn only_installed_programs() {
+        let base = testdir("verknuepfung_fehlt");
+        let root = root(&base, "LibreOffice");
+        let desk = spots(Place::Desktop, &base.join("Desktop"));
+        std::fs::remove_file(Program::Base.exe(&root)).unwrap();
+        set_in(&desk, &root, true).unwrap();
+        let there = || Program::ALL.into_iter().filter(|p| desk[0].link(*p).exists()).count();
+        assert_eq!((there(), desk[0].link(Program::Base).exists(), state_in(&desk, &root)), (5, false, Status::On));
+        std::fs::remove_file(desk[0].link(Program::Math)).unwrap();
+        assert_eq!(state_in(&desk, &root), Status::On, "wie bis 2.5.3");
+        // Abgewählt: beim nächsten Einrichten geht die Verknüpfung mit
+        set_in(&desk, &root, true).unwrap();
+        std::fs::remove_file(Program::Math.exe(&root)).unwrap();
+        drop_missing_in(&desk[0], &root);
+        assert_eq!((there(), desk[0].link(Program::Math).exists()), (4, false));
     }
 
     #[test]
@@ -403,7 +436,7 @@ mod tests {
         assert_eq!(state_in(&all, &new), Status::Off);
         repair_in(&all, &new).unwrap();
         set_in(&all, &new, true).unwrap();
-        assert_eq!((state_in(&all, &new), names(&all[0].dir).len()), (Status::On, 5));
+        assert_eq!((state_in(&all, &new), names(&all[0].dir).len()), (Status::On, 7));
         set_in(&all, &new, false).unwrap();
         assert_eq!(names(&all[0].dir), ["Calc (Liboject).lnk"]);
     }

@@ -3,10 +3,12 @@
 //! Der Stand auf der Platte wird nur in `read_disk` gelesen, nie beim Zeichnen und nie während einer Installation.
 
 use crate::config::{self, installed, load_wish, save_wish, Installed, Wish};
+use crate::integrate;
 use crate::install::{self, app_dir, Step};
 pub use crate::overview::{action, Action};
 use crate::{help, packages};
-use crate::programs::Program;
+use crate::parts::Part;
+use crate::programs::{start_center, Program};
 use crate::source::{self, Found, Release, Track};
 use frameject::i18n::{t, tf};
 use std::collections::VecDeque;
@@ -242,9 +244,10 @@ impl Model {
         self.refresh_status();
     }
 
-    pub fn start(&mut self, p: Program) {
-        if let Err(e) = p.start(&self.root) {
-            self.notices.push_back(Notice { error: true, text: tf("{} konnte nicht gestartet werden:\n\n{}", "{} could not be started:\n\n{}", &[p.title(), &e.to_string()]) });
+    /// `None`: das Startcenter.
+    pub fn start(&mut self, p: Option<Program>) {
+        if let Err(e) = p.map_or_else(|| start_center(&self.root), |p| p.start(&self.root)) {
+            self.notices.push_back(Notice { error: true, text: tf("{} konnte nicht gestartet werden:\n\n{}", "{} could not be started:\n\n{}", &[p.map_or("LibreOffice", Program::title), &e.to_string()]) });
         }
     }
 
@@ -281,6 +284,9 @@ impl Model {
             Event::Step(step) => self.show_step(step),
             Event::Installed(result) => {
                 let before = self.installed.is_some();
+                if result.is_ok() {
+                    integrate::drop_missing(&self.root);
+                }
                 self.finish(result);
                 self.first_time = !before && self.installed.is_some();
             }
@@ -361,7 +367,7 @@ impl Model {
             _ => Some(version("26.8.3")),
         };
         if self.installed.is_some() {
-            self.present = Program::ALL.into();
+            self.present = Program::ALL.into_iter().filter(|p| *p != Program::Base || !self.wish.dropped.parts.contains(&Part::Base)).collect();
         }
         self.branches = ["26.8", "26.2", "25.8"].map(String::from).into();
         self.release = Some(Release { version: "26.8.4".into(), preview: false, file: crate::download::RemoteFile { url: String::new(), size: 376_360_960, sha256: String::new() } });
@@ -594,5 +600,14 @@ mod tests {
         other.defaults.no_tips = true;
         m.set_wish(other);
         assert!(m.busy);
+    }
+
+    #[test]
+    fn a_failed_start_is_reported() {
+        let mut m = Model::new(&testdir("model_start"), "de-DE".into(), || {});
+        m.start(None);
+        m.start(Some(Program::Calc));
+        let said: Vec<String> = m.notices.iter().map(|n| n.text.lines().next().unwrap().into()).collect();
+        assert_eq!(said, ["LibreOffice konnte nicht gestartet werden:", "Calc konnte nicht gestartet werden:"]);
     }
 }

@@ -1096,7 +1096,7 @@ dependencies = [
 
 [[package]]
 name = "frameject"
-version = "0.9.9"
+version = "0.9.10"
 dependencies = [
  "constify",
  "egui",
@@ -2007,7 +2007,7 @@ dependencies = [
 
 [[package]]
 name = "office"
-version = "2.5.3"
+version = "2.6.1"
 dependencies = [
  "egui",
  "frameject",
@@ -2229,7 +2229,7 @@ dependencies = [
 
 [[package]]
 name = "portaject"
-version = "2.5.3"
+version = "2.6.1"
 dependencies = [
  "base64",
  "egui",

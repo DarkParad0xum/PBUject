@@ -22,7 +22,8 @@ $list = @(
     @('thunderbird-esr', 'Thunderbird\ESR\thunderbird.exe', 0),
     @('iron', 'Iron\App\chrome.exe', 0), @('librewolf', 'LibreWolf\App\librewolf.exe', 0),
     @('vivaldi', 'Vivaldi\App\vivaldi.exe', 0), @('vivaldi-snapshot', 'Vivaldi\Snapshot\vivaldi.exe', 0), @('waterfox', 'Waterfox\App\waterfox.exe', 0),
-    @('zen', 'Zen\App\zen.exe', 0), @('zen-twilight', 'Zen\Twilight\zen.exe', 0)
+    @('zen', 'Zen\App\zen.exe', 0), @('zen-twilight', 'Zen\Twilight\zen.exe', 0),
+    @('floorp', 'Floorp\App\floorp.exe', 0), @('floorp-daylight', 'Floorp\Daylight\floorp-daylight.exe', 0)
 )
 New-Item -ItemType Directory -Force $Ziel | Out-Null
 if ($Nur) { $list = @($list | Where-Object { $_[0] -in $Nur }) }

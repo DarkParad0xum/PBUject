@@ -3,7 +3,7 @@
 
 use crate::json_out::{read_object, update_object};
 use crate::language::{self, Support};
-use crate::spec::{AppSpec, ProfileStyle};
+use crate::spec::AppSpec;
 use serde_json::{json, Map, Value};
 use std::path::Path;
 
@@ -14,12 +14,12 @@ const NO_OWN_LINKS: [&str; 2] = ["browser.privacySegmentation.createdShortcut", 
 
 /// Thunderbird tut nichts davon.
 fn browser(spec: &AppSpec) -> bool {
-    spec.profile_style == ProfileStyle::Mozilla && spec.category == crate::apps::Category::Browser
+    spec.category == crate::apps::Category::Firefox
 }
 
 /// Ergänzt `rules`. Was dort schon anders steht, bleibt, nur die Sprache gibt Portaject vor.
 fn complete(rules: &mut Map<String, Value>, language: Option<String>) {
-    // Waterfox und Zen starten sonst englisch. Sie übernehmen die Sprache nur, wenn sich die Vorgabe geändert hat, wer sie im
+    // Waterfox und Zen starten sonst englisch, Floorp in der Sprache von Windows. Sie übernehmen die Sprache nur, wenn sich die Vorgabe geändert hat, wer sie im
     // Browser selbst umstellt, behält also seine Wahl.
     if let Some(code) = language {
         rules.insert("RequestedLocales".into(), json!([code]));

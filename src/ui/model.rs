@@ -838,6 +838,8 @@ impl Model {
                 "waterfox" => ("", "6.7.11"),
                 "zen" => ("1.27.1b", "1.28b"),
                 "zen-twilight" => ("", "1.29t (30.12. 00:16)"),
+                "floorp" => ("12.21.6", "12.21.6"),
+                "floorp-daylight" => ("", "12.21.6-daylight.1"),
                 "edge" => ("158.0.4370.45", "159.0.4402.78"),
                 "edge-beta" => ("160.0.4443.35", "160.0.4443.35"),
                 "edge-dev" => ("", "161.0.4465.0"),
@@ -1201,9 +1203,9 @@ mod tests {
             let v = m.lines();
             (0..v.len()).map(|n| m.group_title(&v, n)).collect::<Vec<_>>()
         };
-        assert_eq!(titles(&m), [Some("Browser Apps"), Some("Mail Apps")]);
+        assert_eq!(titles(&m), [Some("Browser Apps (Chromium)"), Some("Mail Apps")]);
         m.set_open("brave");
-        assert_eq!(titles(&m), [Some("Browser Apps"), None, Some("Mail Apps")]);
+        assert_eq!(titles(&m), [Some("Browser Apps (Chromium)"), None, Some("Mail Apps")]);
         assert_eq!(titles(&Model::single(&base, &THUNDERBIRD, || {})), [None]);
     }
 
@@ -1446,9 +1448,9 @@ mod tests {
         let lines = m.lines();
         assert_eq!(lines, [Line::App(0), Line::App(1), Line::Guest(0)]);
         let titles = |m: &Model| (0..m.lines().len()).map(|n| m.group_title(&m.lines(), n)).collect::<Vec<_>>();
-        assert_eq!(titles(&m), [Some("Browser Apps"), Some("Mail Apps"), Some("Office Apps")]);
+        assert_eq!(titles(&m), [Some("Browser Apps (Chromium)"), Some("Mail Apps"), Some("Office Apps")]);
         m.set_open("libreoffice");
-        assert_eq!(titles(&m), [Some("Browser Apps"), Some("Mail Apps"), Some("Office Apps"), None, None]);
+        assert_eq!(titles(&m), [Some("Browser Apps (Chromium)"), Some("Mail Apps"), Some("Office Apps"), None, None]);
     }
 
     #[test]
