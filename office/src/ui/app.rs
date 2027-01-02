@@ -132,6 +132,7 @@ impl App {
 
     /// Wurde der Ordner verschoben, zeigen Verknüpfungen und Dateitypen noch auf den alten.
     pub fn look_after_move(&mut self) {
+        integrate::beside::follow(&self.root);
         if self.message.is_none() && self.model.installed.is_some() && integrate::state(&self.root).moved() {
             let text = t(
                 "Verknüpfungen oder Dateitypen zeigen noch auf einen Ordner, den es nicht mehr gibt.\n\nAuf diesen Ordner umstellen?",

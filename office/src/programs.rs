@@ -58,7 +58,11 @@ impl Program {
 
 /// Das Startcenter mit allen Programmen und den letzten Dokumenten.
 pub fn start_center(root: &Path) -> std::io::Result<()> {
-    run(&app_dir(root).join("program").join("soffice.exe"))
+    run(&start_center_exe(root))
+}
+
+pub fn start_center_exe(root: &Path) -> PathBuf {
+    app_dir(root).join("program").join("soffice.exe")
 }
 
 fn run(exe: &Path) -> std::io::Result<()> {

@@ -1,5 +1,6 @@
 //! Einbindung in Windows, alles nur für den angemeldeten Benutzer und nur auf Wunsch.
 
+pub mod beside;
 pub mod filetypes;
 pub mod pin;
 pub mod shortcuts;
@@ -53,6 +54,8 @@ fn former_status(target: Option<&Path>, ours: &Path) -> Status {
 pub struct State {
     pub desktop: Status,
     pub start_menu: Status,
+    /// Neben dem Updater. Zieht von selbst nach, steht also nie auf `Moved`
+    pub beside: Status,
     pub file_types: Status,
 }
 
@@ -63,7 +66,7 @@ impl State {
 }
 
 pub fn state(root: &Path) -> State {
-    State { desktop: shortcuts::state(Place::Desktop, root), start_menu: shortcuts::state(Place::StartMenu, root), file_types: filetypes::state(root) }
+    State { desktop: shortcuts::state(Place::Desktop, root), start_menu: shortcuts::state(Place::StartMenu, root), beside: beside::state(root), file_types: filetypes::state(root) }
 }
 
 /// Nach dem Einrichten: Verknüpfungen auf Programme, die jetzt fehlen, etwa das abgewählte Base.

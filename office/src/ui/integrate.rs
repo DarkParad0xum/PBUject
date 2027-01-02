@@ -1,7 +1,7 @@
 //! Fenster "In Windows einbinden" und das kleine Fenster zum Anheften. Jeder Haken wirkt sofort und lässt sich zurücknehmen.
 
 use super::settings::Settings;
-use crate::integrate::{self, filetypes, pin, shortcuts, shortcuts::{Entry, Place}, Status};
+use crate::integrate::{self, beside, filetypes, pin, shortcuts, shortcuts::{Entry, Place}, Status};
 use crate::programs::Program;
 use egui::{vec2, RichText, Ui};
 use frameject::dialog;
@@ -33,7 +33,7 @@ pub struct IntegrateDialog {
 impl IntegrateDialog {
     /// Mit `demo` wird nichts von diesem Rechner gelesen.
     pub fn new(root: &Path, demo: bool) -> IntegrateDialog {
-        let state = if demo { integrate::State { start_menu: Status::On, ..Default::default() } } else { integrate::state(root) };
+        let state = if demo { integrate::State { start_menu: Status::On, beside: Status::On, ..Default::default() } } else { integrate::state(root) };
         let programs = Program::ALL.into_iter().filter(|p| demo || p.exe(root).is_file()).collect();
         IntegrateDialog { root: root.into(), state, can_pin: demo || pin::available(), programs, error: None }
     }
@@ -45,7 +45,7 @@ impl IntegrateDialog {
 
     pub fn show(&mut self, ctx: &egui::Context, open: &mut bool) {
         let mut close = false;
-        dialog::dialog_window(ctx, "einbinden", Art::AppWindow, title(), vec2(560.0, 380.0), open, |ui| close = self.content(ui));
+        dialog::dialog_window(ctx, "einbinden", Art::AppWindow, title(), vec2(560.0, 406.0), open, |ui| close = self.content(ui));
         *open &= !close;
     }
 
@@ -63,6 +63,11 @@ impl IntegrateDialog {
                 let result = shortcuts::set(place, &self.root, on);
                 self.done(result);
             }
+        }
+        let mut on = self.state.beside != Status::Off;
+        if ui.checkbox(&mut on, t("LibreOffice, Writer, Calc und die anderen im Ordner von LibreOffice", "LibreOffice, Writer, Calc and the others in the folder of LibreOffice")).changed() {
+            let result = beside::set(&self.root, on);
+            self.done(result);
         }
         section(ui, t("Dateitypen", "File types"));
         let mut on = self.state.file_types != Status::Off;

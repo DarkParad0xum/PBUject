@@ -27,11 +27,18 @@ Voraussetzung ist Windows 10 oder 11 mit 64 Bit.
 
 Die exe sind nicht signiert, Windows warnt deshalb womöglich beim ersten Start. Die Prüfsummen stehen bei jedem Release.
 
-**Aktualisieren von Portaject selbst:** alles aus dem Ordner `Portaject` des neuen Pakets in den vorhandenen Programmordner
+**Aktualisieren von Portaject selbst:** Gibt es eine neue Version, steht sie beim Start der Übersicht über der Liste. `Aktualisieren`
+lädt das Paket von GitHub, prüft dessen Echtheit mit einer eigenen Signatur, ersetzt Übersicht, Starter und Einzel-Updater und startet Portaject neu. Browser,
+Profile und Einstellungen bleiben unberührt, laufende Browser stören nicht. Klappt etwas nicht, bleibt der alte Stand. Im Menü lässt
+sich jederzeit suchen und die Suche beim Start abschalten.
+
+![Hinweis auf ein neues Portaject über der Liste](docs/screenshots/neue-version.png)
+
+**Von Hand** geht es weiterhin, bis Version 2.6.1 nur so: alles aus dem Ordner `Portaject` des neuen Pakets in den vorhandenen Programmordner
 kopieren und ersetzen lassen, egal wie der bei dir heißt. Mit eigenen Hauptordnern danach einmal `Portaject.exe` starten, das bringt
 die neuen Starter und Updater dorthin. Profile, Installationen und Einstellungen bleiben unberührt.
 
-**Umstieg von PBUject** (bis 2.4.2 hieß das Programm so): genauso, dein Ordner darf weiter `Browser` heißen. Danach `Portaject.exe`
+**Umstieg von PBUject** (bis 2.4.2 hieß das Programm so): genauso von Hand, dein Ordner darf weiter `Browser` heißen. Danach `Portaject.exe`
 starten, sie übernimmt die Einstellungen. Die alte `PBUject.exe` kannst du löschen, eine Verknüpfung darauf legst du neu an.
 
 **Umstieg von Liboject:** siehe [LibreOffice](#libreoffice).
@@ -154,6 +161,9 @@ Portaject fragt vorher und kopiert das Profil nach `Profile <alte Version>`.
 
 ### Dateitypen
 
+Nach der ersten Installation liegen LibreOffice, Writer, Calc und die anderen auch als Verknüpfungen im Ordner `LibreOffice`. Sie
+wandern mit ihm und lassen sich im Fenster von LibreOffice unter "In Windows einbinden" abwählen.
+
 Das Fenster von LibreOffice hat ebenfalls "In Windows einbinden", mit denselben Verknüpfungen und einem Haken mehr: LibreOffice als
 Möglichkeit für Office-Dokumente. Er wirkt wie die anderen und lässt sich jederzeit zurücknehmen.
 
@@ -192,6 +202,7 @@ Portaject\
 │   └── Profile Beta\           Profil der Beta
 ├── LibreOffice\
 │   ├── Portable LibreOffice Updater.exe   Auswahl, Versionen, Einbinden
+│   ├── LibreOffice.lnk, LibreOffice Writer.lnk und die anderen Verknüpfungen
 │   ├── LibreOffice.json        deine Auswahl
 │   ├── App\                    LibreOffice, wird bei jedem Update als Ganzes ersetzt
 │   ├── Paket\                  nur mit "Installationsdatei behalten"

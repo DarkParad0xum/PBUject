@@ -37,7 +37,7 @@ pub fn symbol(name: &str) -> String {
 }
 
 /// Ein Symbol, das schon da ist, bleibt.
-fn add_symbol(name: &str, root: &Path) {
+pub(crate) fn add_symbol(name: &str, root: &Path) {
     if !root.join("desktop.ini").exists() && root.join(symbol(name)).is_file() {
         apply_folder_icon(root, &symbol(name));
     }
@@ -53,7 +53,7 @@ fn own(name: &str) -> Own {
     o
 }
 
-fn same_content(a: &Path, b: &Path) -> bool {
+pub(crate) fn same_content(a: &Path, b: &Path) -> bool {
     let size = |p: &Path| fs::metadata(p).map(|m| m.len()).ok();
     size(a).is_some() && size(a) == size(b) && fs::read(a).is_ok_and(|a| fs::read(b).is_ok_and(|b| a == b))
 }

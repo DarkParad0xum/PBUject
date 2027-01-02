@@ -286,6 +286,9 @@ impl Model {
                 let before = self.installed.is_some();
                 if result.is_ok() {
                     integrate::drop_missing(&self.root);
+                    if let Err(e) = integrate::beside::after_install(&self.root, !before) {
+                        self.notices.push_back(Notice { error: true, text: tf("Die Verknüpfungen konnten nicht angelegt werden:\n\n{}", "The shortcuts could not be created:\n\n{}", &[&e.0]) });
+                    }
                 }
                 self.finish(result);
                 self.first_time = !before && self.installed.is_some();

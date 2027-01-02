@@ -5,11 +5,12 @@ use crate::error::{PortableError, Result};
 use crate::programs::Program;
 use std::path::{Path, PathBuf};
 use windows::core::{Interface, HSTRING};
+use windows::Win32::Foundation::HWND;
 use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, STGM_READ, STGM_READWRITE};
 use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
-use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Programs, IShellLinkW, SHGetKnownFolderPath, ShellLink, KF_FLAG_DEFAULT};
+use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Programs, IShellLinkW, SHGetKnownFolderPath, ShellLink, KF_FLAG_DEFAULT, SLR_NOSEARCH, SLR_NOTRACK, SLR_NOUPDATE, SLR_NO_UI};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Place {
@@ -27,7 +28,7 @@ pub struct Entry {
     /// Dateiname ohne `.lnk`, so steht sie im Startmenü
     pub name: String,
     pub exe: PathBuf,
-    /// Darin startet sie
+    /// Darin startet sie, leer überlässt es Windows
     pub dir: PathBuf,
     /// Unter dieser Kennung gruppiert Windows die Fenster in der Taskleiste. Ohne sie lässt sich nichts anheften.
     pub app_id: Option<String>,
@@ -143,7 +144,7 @@ fn start_com() {
 }
 
 /// `keep`: ändert nur Ziel und Kennung, Argumente, Symbol und Tastenkürzel des Benutzers bleiben.
-fn write_link(file: &Path, e: &Entry, keep: bool) -> Result<()> {
+pub(super) fn write_link(file: &Path, e: &Entry, keep: bool) -> Result<()> {
     let write = || -> windows::core::Result<()> {
         // SAFETY: COM läuft in diesem Faden, alle Texte leben über die Aufrufe hinaus.
         unsafe {
@@ -152,7 +153,10 @@ fn write_link(file: &Path, e: &Entry, keep: bool) -> Result<()> {
                 link.cast::<IPersistFile>()?.Load(&HSTRING::from(file.as_os_str()), STGM_READWRITE)?;
             }
             link.SetPath(&HSTRING::from(e.exe.as_os_str()))?;
-            link.SetWorkingDirectory(&HSTRING::from(e.dir.as_os_str()))?;
+            link.SetRelativePath(&HSTRING::from(file.as_os_str()), 0)?;
+            if !e.dir.as_os_str().is_empty() {
+                link.SetWorkingDirectory(&HSTRING::from(e.dir.as_os_str()))?;
+            }
             // Mit der Kennung hängt das Fenster später am selben Symbol
             if let Some(id) = &e.app_id {
                 let store: IPropertyStore = link.cast()?;
@@ -174,6 +178,16 @@ pub struct Found {
 }
 
 fn read(file: &Path) -> Option<Found> {
+    look(file, false)
+}
+
+/// Wohin ein Doppelklick führt, auch wenn das Ziel umgezogen ist.
+#[cfg(test)]
+pub(super) fn resolve(file: &Path) -> Option<PathBuf> {
+    look(file, true).map(|f| f.exe)
+}
+
+fn look(file: &Path, search: bool) -> Option<Found> {
     if !file.is_file() {
         return None;
     }
@@ -184,6 +198,9 @@ fn read(file: &Path) -> Option<Found> {
         unsafe {
             let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
             link.cast::<IPersistFile>()?.Load(&HSTRING::from(file.as_os_str()), STGM_READ)?;
+            if search {
+                link.Resolve(HWND::default(), (SLR_NO_UI.0 | SLR_NOSEARCH.0 | SLR_NOTRACK.0 | SLR_NOUPDATE.0) as u32)?;
+            }
             let mut buf = [0u16; 1024];
             link.GetPath(&mut buf, std::ptr::null_mut(), 0)?;
             let exe = text(&buf).into();
@@ -196,7 +213,7 @@ fn read(file: &Path) -> Option<Found> {
 }
 
 /// Ziel einer vorhandenen Verknüpfung.
-fn read_link(file: &Path) -> Option<PathBuf> {
+pub(super) fn read_link(file: &Path) -> Option<PathBuf> {
     read(file).map(|f| f.exe)
 }
 

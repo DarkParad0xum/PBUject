@@ -26,6 +26,8 @@ use frameject::ui::{icon_button, icon_button_w, name_button, paint_mark, Mark};
 use frameject::{dialog, fonts, placement, view};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver};
+use windows_sys::Win32::UI::Shell::ShellExecuteW;
+use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 pub const NAME: &str = "Portaject";
 const ROW_H: f32 = 30.0;
@@ -42,6 +44,8 @@ const NAME_W: f32 = 132.0;
 const HEAD_H: f32 = 24.0;
 /// Statuszeile, Balken und Knöpfe unter der Liste
 const BELOW_H: f32 = 78.0;
+/// Zeile mit einer neuen Ausgabe von Portaject
+const NEWS_H: f32 = 34.0;
 /// Ende des Vorspanns der Lizenzen, danach kommt die Liste der Pakete
 const LICENSES_START: &str = "their texts follow below:";
 
@@ -53,6 +57,8 @@ pub struct App {
     file: PathBuf,
     /// Ordner der exe
     root: PathBuf,
+    /// Ihr Name beim Start, sie darf anders heißen als im Paket
+    program: String,
     title: String,
     /// Name in `Portaject.json` für den Fensterplatz
     window: &'static str,
@@ -133,6 +139,18 @@ fn licenses() -> String {
         Some((_, packages)) => include_str!("../../assets/lizenzen-kopf-de.txt").trim_end().to_string() + packages,
         None => all.into(),
     }
+}
+
+fn program_name() -> String {
+    let exe = std::env::current_exe().ok();
+    exe.and_then(|e| Some(e.file_name()?.to_string_lossy().into_owned())).unwrap_or_else(|| "Portaject.exe".into())
+}
+
+/// Öffnet eine Seite im Standardbrowser.
+fn open_page(url: &str) {
+    let url = crate::sys::wide(url);
+    // SAFETY: Text endet mit null, alles andere ist nicht nötig.
+    unsafe { ShellExecuteW(std::ptr::null_mut(), std::ptr::null(), url.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL) };
 }
 
 /// Zeichen und Farbe zum Stand.
@@ -288,6 +306,7 @@ impl App {
             settings,
             file,
             root,
+            program: program_name(),
             title,
             window,
             title_bar: TitleBar::new(hwnd, icon.clone()),
@@ -389,6 +408,18 @@ impl App {
         }
     }
 
+    /// Nach dem Austausch: erst Platz und Einstellungen, der neue Lauf liest sie gleich.
+    fn restart(&mut self, ctx: &egui::Context) {
+        if let Some((p, _)) = placement::read(self.hwnd) {
+            self.settings.place = Some(p);
+        }
+        self.save();
+        match std::process::Command::new(self.root.join(&self.program)).current_dir(&self.root).spawn() {
+            Ok(_) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Err(e) => self.say(tf("Portaject ist aktualisiert, ließ sich aber nicht neu starten:\n\n{}", "Portaject has been updated but could not be restarted:\n\n{}", &[&e.to_string()])),
+        }
+    }
+
     fn modal_open(&self) -> bool {
         self.show_about || self.editor.is_some() || self.integrate.is_some() || self.moved.is_some() || self.message.is_some() || !self.model.notices.is_empty()
     }
@@ -420,6 +451,15 @@ impl App {
             self.integrate = Some(IntegrateDialog::new(&self.model, &self.root));
         }
         ui.separator();
+        if !self.model.single {
+            let wait = wait.or(self.model.own_check.then_some(t("Die Suche läuft schon.", "Already checking.")));
+            if Item::new(Art::Refresh, t("Nach neuem Portaject suchen", "Check for a new Portaject")).why(wait).show(ui) {
+                self.model.check_own(true);
+            }
+            if Item::new(self.settings.updates.then_some(Art::Check), t("Beim Start nach neuem Portaject suchen", "Check for a new Portaject at startup")).stay().show(ui) {
+                self.settings.updates = !self.settings.updates;
+            }
+        }
         if item(ui, Art::Info, t("Über Portaject", "About Portaject")) {
             self.show_about = true;
         }
@@ -434,6 +474,34 @@ impl App {
     }
 
     // -- Inhalt
+
+    /// Hinweis auf eine neue Ausgabe von Portaject, über der Liste.
+    fn news(&mut self, ui: &mut Ui) {
+        let Some((info, writable)) = self.model.own_update.clone() else { return };
+        let pal = theme::current(ui.ctx());
+        let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), NEWS_H), Sense::hover());
+        ui.painter().rect(area, 0.0, pal.select_weak, Stroke::new(1.0, pal.accent), egui::StrokeKind::Inside);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(area.shrink2(vec2(8.0, 4.0))).layout(Layout::right_to_left(Align::Center)), |ui| {
+            let free = !self.model.busy;
+            if writable {
+                if icon_button(ui, Art::Download, t("Aktualisieren", "Update"), free).clicked() {
+                    self.model.update_own(self.program.clone());
+                }
+            } else {
+                let page = icon_button(ui, Art::Globe, t("Downloadseite", "Download page"), true);
+                if page.on_hover_text(t("In diesem Ordner fehlen die Schreibrechte. Neues Paket laden und von Hand ersetzen.", "This folder is read-only. Download the new package and replace it by hand.")).clicked() {
+                    open_page(&info.page());
+                }
+            }
+            if writable && icon_button(ui, Art::Globe, t("Was ist neu", "What's new"), true).clicked() {
+                open_page(&info.page());
+            }
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.add(egui::Label::new(RichText::new(tf("Portaject {} ist da", "Portaject {} is available", &[&info.version])).strong()).truncate().selectable(false));
+            });
+        });
+        ui.add_space(6.0);
+    }
 
     fn overview(&mut self, ui: &mut Ui) {
         let pal = theme::current(ui.ctx());
@@ -698,6 +766,9 @@ impl App {
             }
         }
         if self.message.is_none() {
+            self.message = self.model.told.take().map(|text| Message::info(self.title.as_str(), text));
+        }
+        if self.message.is_none() {
             if let Some(n) = self.model.notices.pop_front() {
                 let m = Message::error(self.title.as_str(), n.text);
                 self.message = Some(if n.error { m } else { m.icon(Art::Warning) });
@@ -714,6 +785,9 @@ impl frameject::window::WindowApp for App {
     fn logic(&mut self, ctx: &egui::Context) {
         self.settings.look.follow_system(ctx);
         self.model.poll();
+        if std::mem::take(&mut self.model.restart) {
+            self.restart(ctx);
+        }
         if ctx.input(|i| i.viewport().close_requested()) {
             // Nicht mitten in einer Installation, außer Windows meldet sich ab
             if self.model.busy && self.shot.is_none() && !frameject::window::session_ending() {
@@ -745,6 +819,7 @@ impl frameject::window::WindowApp for App {
         self.title_bar = bar;
         egui::CentralPanel::default().frame(egui::Frame::new().fill(pal.bg).inner_margin(8.0)).show(ui, |ui| {
             ui.add_enabled_ui(!self.modal_open(), |ui| {
+                self.news(ui);
                 self.overview(ui);
                 self.status(ui);
                 // Knöpfe am unteren Rand

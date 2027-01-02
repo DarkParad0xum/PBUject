@@ -11,6 +11,7 @@ pub mod launch;
 pub mod moving;
 pub mod net;
 pub mod policy;
+pub mod selfupdate;
 pub mod signature;
 pub mod sources;
 pub mod spec;

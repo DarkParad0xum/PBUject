@@ -12,6 +12,7 @@ use super::rows::{row_view, summary, Action, Light, RowView};
 use crate::folders::{self, Folders, Main};
 use crate::install::{install_release, renew_starters};
 use crate::launch::launch;
+use crate::selfupdate::{self, Info};
 use crate::language;
 use crate::sources::{language_before, Changes, Overrides};
 use crate::apps::Category;
@@ -41,6 +42,10 @@ pub enum Event {
     GuestFailed(usize, String),
     /// Das eigene Fenster ist wieder zu
     GuestClosed(usize),
+    /// Neuere Ausgabe von Portaject selbst und ob sie sich hier austauschen lässt. `bool`: jemand hat danach gefragt.
+    OwnUpdate(bool, Option<(Info, bool)>),
+    OwnCheckFailed(bool, String),
+    OwnDone(std::result::Result<(), String>),
 }
 
 /// Eine sichtbare Zeile.
@@ -121,6 +126,14 @@ pub struct Model {
     failed: bool,
     /// Während einer Installation wurde die Sprache der Oberfläche gewechselt
     language_waits: bool,
+    /// Neuere Ausgabe von Portaject. `false`: hier fehlen die Schreibrechte.
+    pub own_update: Option<(Info, bool)>,
+    /// Die Suche danach läuft
+    pub own_check: bool,
+    /// Antwort für ein Fenster, das weder Fehler noch Warnung ist
+    pub told: Option<String>,
+    /// Ausgetauscht, jetzt muss das Fenster neu starten
+    pub restart: bool,
     sink: Sink,
     rx: Receiver<Event>,
 }
@@ -166,6 +179,10 @@ impl Model {
             run: 0,
             failed: false,
             language_waits: false,
+            own_update: None,
+            own_check: false,
+            told: None,
+            restart: false,
             sink: Sink { tx, wake: Arc::new(wake) },
             rx,
         }
@@ -339,6 +356,27 @@ impl Model {
                 } else {
                     self.status = tf("{}: Versionsprüfung fehlgeschlagen.", "{}: version check failed.", &[row.spec.short_name]);
                 }
+            }
+            Event::OwnUpdate(asked, found) => {
+                self.own_check = false;
+                if asked && found.is_none() {
+                    self.told = Some(tf("Portaject {} ist aktuell.", "Portaject {} is up to date.", &[env!("CARGO_PKG_VERSION")]));
+                }
+                self.own_update = found;
+            }
+            Event::OwnCheckFailed(asked, message) => {
+                self.own_check = false;
+                // Beim Start stört es niemanden, die Browser melden ein fehlendes Netz selbst
+                if asked {
+                    self.notices.push_back(Notice { error: true, text: tf("Nach einer neuen Version von Portaject konnte nicht gesucht werden:\n\n{}", "Could not check for a new version of Portaject:\n\n{}", &[&message]) });
+                }
+            }
+            Event::OwnDone(result) => {
+                match result {
+                    Ok(()) => self.restart = true,
+                    Err(text) => self.notices.push_back(Notice { error: true, text }),
+                }
+                self.handle(Event::InstallDone);
             }
             Event::Status(text) => self.status = text,
             Event::Progress(done, total) => {
@@ -725,6 +763,41 @@ impl Model {
         self.check_new();
     }
 
+    // -- Portaject selbst
+
+    /// Sucht nach einer neuen Ausgabe von Portaject. `asked`: auf Wunsch, dann gibt es immer eine Antwort.
+    pub fn check_own(&mut self, asked: bool) {
+        if self.own_check || self.busy || self.demo {
+            return;
+        }
+        self.own_check = true;
+        let (base, sink) = (self.base.clone(), self.sink.clone());
+        let started = std::thread::Builder::new().spawn(move || {
+            sink.post(match selfupdate::check() {
+                Ok(found) => Event::OwnUpdate(asked, found.map(|info| (info, selfupdate::writable(&base)))),
+                Err(e) => Event::OwnCheckFailed(asked, e.0),
+            })
+        });
+        if let Err(e) = started {
+            self.handle(Event::OwnCheckFailed(asked, e.to_string()));
+        }
+    }
+
+    /// Tauscht Portaject aus, `program` ist der Name der laufenden exe.
+    pub fn update_own(&mut self, program: String) {
+        let Some((info, _)) = self.own_update.clone().filter(|(_, writable)| *writable && !self.busy && !self.demo) else { return };
+        self.busy = true;
+        self.progress = Some(0.0);
+        let (base, sink) = (self.base.clone(), self.sink.clone());
+        let started = std::thread::Builder::new().spawn(move || {
+            let result = selfupdate::install(&base, &program, &info, &mut |text| sink.post(Event::Status(text.into())), &mut |done, total| sink.post(Event::Progress(done, total)));
+            sink.post(Event::OwnDone(result.map_err(|e| e.0)));
+        });
+        if let Err(e) = started {
+            self.handle(Event::OwnDone(Err(e.to_string())));
+        }
+    }
+
     // -- Installation
 
     pub fn update_all(&mut self) {
@@ -817,6 +890,9 @@ impl Model {
     /// Bildschirmfoto: feste Beispieldaten, ohne Netz und ohne Platte. `state`: `laden`, `download`, `aktuell`, `offen`.
     pub fn demo(&mut self, state: &str) {
         self.demo = true;
+        if state == "neu" || state == "neu-gesperrt" {
+            self.own_update = Some((Info { version: "3.0.1".into(), size: 0, sha256: String::new(), signature: String::new() }, state == "neu"));
+        }
         if state == "offen" || state == "sprache" {
             self.set_open("brave,opera,firefox,libreoffice");
             if self.single {
@@ -986,6 +1062,40 @@ mod tests {
         assert_eq!(seen, [("2.0", true, Light::Current, Action::Current), ("1.0", true, Light::Outdated, Action::Update), ("—", false, Light::Missing, Action::Install)]);
         assert_eq!(m.pending(), 1, "Fehlendes zählt nicht");
         assert_eq!(m.status, "1 Anwendung mit verfügbarem Update.");
+    }
+
+    /// Beim Start schweigt die Suche, auf Wunsch antwortet sie immer.
+    #[test]
+    fn own_update_speaks_only_when_asked() {
+        let mut m = three("model_own");
+        let info = Info { version: "99.0.1".into(), size: 1, sha256: String::new(), signature: String::new() };
+        m.handle(Event::OwnUpdate(false, None));
+        m.handle(Event::OwnCheckFailed(false, "kein Netz".into()));
+        assert!(m.notices.is_empty() && m.told.is_none() && m.own_update.is_none());
+        m.handle(Event::OwnUpdate(true, None));
+        m.handle(Event::OwnCheckFailed(true, "kein Netz".into()));
+        assert!(m.told.take().unwrap().contains("ist aktuell"));
+        let said = m.notices.pop_front().unwrap();
+        assert!(said.error && said.text.contains("kein Netz") && m.notices.is_empty());
+        m.handle(Event::OwnUpdate(false, Some((info.clone(), true))));
+        m.handle(Event::OwnCheckFailed(false, "kein Netz".into()));
+        assert_eq!(m.own_update, Some((info, true)), "ein Fehler danach ändert nichts daran");
+    }
+
+    #[test]
+    fn own_update_ends_like_an_installation() {
+        let mut m = three("model_own_done");
+        (m.busy, m.progress) = (true, Some(0.5));
+        m.handle(Event::OwnDone(Err("gesperrt".into())));
+        assert!(!m.busy && m.progress.is_none() && !m.restart);
+        assert_eq!(m.notices.pop_front(), Some(Notice { error: true, text: "gesperrt".into() }));
+        m.busy = true;
+        m.handle(Event::OwnDone(Ok(())));
+        assert!(!m.busy && m.restart && m.notices.is_empty());
+        // Ohne Schreibrechte und während einer Installation passiert nichts
+        m.own_update = Some((Info { version: "99.0.1".into(), size: 1, sha256: String::new(), signature: String::new() }, false));
+        m.update_own("Portaject.exe".into());
+        assert!(!m.busy);
     }
 
     #[test]

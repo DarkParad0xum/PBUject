@@ -27,11 +27,18 @@ You need 64-bit Windows 10 or 11.
 
 The executables are not signed, so Windows may show a warning on the first start. The checksums are listed with every release.
 
-**Updating Portaject itself:** copy everything from the folder `Portaject` in the new package into your existing program folder,
+**Updating Portaject itself:** When there is a new version, it is shown above the list as soon as the overview starts. `Update` downloads
+the package from GitHub, checks with a signature of its own that it is genuine, replaces the overview, the starters and the single
+updaters and restarts Portaject. Browsers, profiles and settings are not touched, and running browsers do not get in the way. If
+something goes wrong, everything stays as it was. The menu lets you check at any time and turn off the check at startup.
+
+![Notice of a new Portaject above the list](docs/screenshots/en/new-version.png)
+
+**By hand** still works, and up to version 2.6.1 it is the only way: copy everything from the folder `Portaject` in the new package into your existing program folder,
 whatever yours is called, and let it replace the files. If you use main folders of your own, start `Portaject.exe` once afterwards, it
 takes the new starters and updaters there. Profiles, installations and settings are not touched.
 
-**Coming from PBUject** (the name up to 2.4.2): the same way, your folder may stay `Browser`. Then start `Portaject.exe`, it takes over
+**Coming from PBUject** (the name up to 2.4.2): the same way by hand, your folder may stay `Browser`. Then start `Portaject.exe`, it takes over
 the settings. You can delete the old `PBUject.exe`, a shortcut to it has to be created again.
 
 **Coming from Liboject:** see [LibreOffice](#libreoffice).
@@ -156,6 +163,9 @@ Portaject asks first and copies the profile to `Profile <old version>`.
 
 ### File types
 
+After the first installation, LibreOffice, Writer, Calc and the others are also in the folder `LibreOffice` as shortcuts. They move
+along with it and can be unticked in the window of LibreOffice under "Integrate into Windows".
+
 The window of LibreOffice also has "Integrate into Windows", with the same shortcuts and one more tick: LibreOffice as a choice for office
 documents. It works like the others and can be removed at any time.
 
@@ -194,6 +204,7 @@ Portaject\
 │   └── Profile Beta\           profile of the beta
 ├── LibreOffice\
 │   ├── Portable LibreOffice Updater.exe   selection, versions, integration
+│   ├── LibreOffice.lnk, LibreOffice Writer.lnk and the other shortcuts
 │   ├── LibreOffice.json        your selection
 │   ├── App\                    LibreOffice, replaced completely with every update
 │   ├── Paket\                  only with "Keep installation file"

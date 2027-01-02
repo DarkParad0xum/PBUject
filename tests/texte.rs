@@ -131,6 +131,7 @@ const SAME: &[(&str, &str)] = &[
     ("policy.rs", "Preferences"),
     ("policy.rs", "Value"),
     ("policy.rs", "Status"),
+    ("selfupdate.rs", "Portaject"),
     ("signature.rs", "Microsoft Corporation"),
     ("sources/brave.rs", "Google Update/"),
     ("sources/chrome.rs", "Google Update/"),

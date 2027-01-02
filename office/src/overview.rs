@@ -3,6 +3,7 @@
 use crate::config::{self, installed, load_wish, Installed, Wish};
 use crate::error::Result;
 use crate::install::{self, app_dir, is_step_back, Step};
+use crate::integrate::beside;
 use crate::programs::Program;
 use crate::source::{self, Found, Release};
 use crate::version::{compare_versions, Verdict};
@@ -64,7 +65,10 @@ pub fn begin(root: &Path) {
     config::take_over(root);
     install::restore(root);
     let root = root.to_path_buf();
-    std::thread::spawn(move || install::clean(&root));
+    std::thread::spawn(move || {
+        beside::follow(&root);
+        install::clean(&root)
+    });
 }
 
 pub fn stand(root: &Path) -> Stand {
@@ -104,6 +108,8 @@ pub fn update(root: &Path, offer: &Offer, on_step: &mut dyn FnMut(Step)) -> Resu
     }
     install::install(root, &offer.release, &wish, &windows, on_step)?;
     crate::integrate::drop_missing(root);
+    // Das Update ist gelungen, eine fehlende Verknüpfung ist kein Grund, es als gescheitert zu melden
+    let _ = beside::after_install(root, false);
     Ok(())
 }
 

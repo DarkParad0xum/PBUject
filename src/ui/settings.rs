@@ -21,11 +21,13 @@ pub struct Settings {
     pub open: String,
     /// Gezogene Breite des Baums in "Downloadquellen" und "Ordner"
     pub tree: Option<f32>,
+    /// Beim Start nach einer neuen Ausgabe von Portaject suchen
+    pub updates: bool,
 }
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { look: Choice::default(), font: frameject::fonts::UI_FONTS[0].into(), size: frameject::view::STANDARD_SIZE, place: None, language: None, open: String::new(), tree: None }
+        Settings { look: Choice::default(), font: frameject::fonts::UI_FONTS[0].into(), size: frameject::view::STANDARD_SIZE, place: None, language: None, open: String::new(), tree: None, updates: true }
     }
 }
 
@@ -54,6 +56,7 @@ impl Settings {
             "sprache" => self.language = crate::language::from_setting(value),
             "offen" => self.open = value.into(),
             "baum" => self.tree = value.parse().ok(),
+            "updates" => self.updates = value != "nein",
             "schrift" => self.font = value.into(),
             "schriftgroesse" => self.size = frameject::view::known_size(value.parse().unwrap_or_default()),
             _ => {}
@@ -61,7 +64,7 @@ impl Settings {
     }
 
     /// `Null`: nichts zu speichern
-    fn view(&self) -> [(&'static str, Value); 8] {
+    fn view(&self) -> [(&'static str, Value); 9] {
         [
             ("modus", Value::from(self.look.mode.setting())),
             ("theme", Value::from(self.look.look_setting())),
@@ -70,6 +73,7 @@ impl Settings {
             ("schriftgroesse", Value::from(self.size.to_string())),
             ("sprache", self.language.map_or(Value::Null, |l| lang_setting(l).into())),
             ("offen", Value::from(self.open.as_str())),
+            ("updates", Value::from(self.updates)),
             ("baum", Value::from(self.tree.map(|w| w.to_string()).unwrap_or_default())),
         ]
     }
@@ -107,7 +111,7 @@ mod tests {
     fn round_trip_keeps_other_windows() {
         let path = testdir("settings_round").join("Portaject.json");
         assert_eq!(Settings::load(&path, "brave"), Settings::default(), "ohne Datei");
-        let mut s = Settings { place: Place::parse("10:20:600:400:96"), font: "Segoe UI".into(), size: 125, open: "brave,edge".into(), tree: Some(240.0), ..Default::default() };
+        let mut s = Settings { place: Place::parse("10:20:600:400:96"), font: "Segoe UI".into(), size: 125, open: "brave,edge".into(), tree: Some(240.0), updates: false, ..Default::default() };
         s.look = Choice::new(ThemeMode::Dark, "papier fjord", false);
         s.save(&path, "uebersicht", &Settings::default()).unwrap();
         assert_eq!(Settings::load(&path, "uebersicht"), s);

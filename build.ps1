@@ -18,6 +18,10 @@ try {
     $flag = "build.rustflags=['--remap-path-prefix=$env:USERPROFILE=~']"
     & $cargo --config $flag build --release 2>&1 | ForEach-Object { "$_" } | Out-Host
     $code = $LASTEXITCODE
+    if ($code -eq 0) {
+        & $cargo --config $flag build --release --example signieren 2>&1 | ForEach-Object { "$_" } | Out-Host
+        $code = $LASTEXITCODE
+    }
     $ErrorActionPreference = 'Stop'
     if ($code -ne 0) { throw "cargo build ist mit Code $code fehlgeschlagen" }
 } finally { Pop-Location }
@@ -153,7 +157,15 @@ $lines = foreach ($n in $names) {
 }
 Write-Text (Join-Path $outDir 'SHA256SUMS.txt') (($lines -join "`n") + "`n")
 
-# 6. Größentabelle
+# 6. update.json für das Update aus dem Programm heraus, signiert. Der Schlüssel liegt nur beim Herausgeber. Fehlt er, aus der
+#    Sicherung holen und nie einen neuen anlegen: verteilte Fassungen nähmen sonst kein Update mehr an.
+$key = if ($env:PORTAJECT_SIGN_KEY) { $env:PORTAJECT_SIGN_KEY } else { Join-Path $root 'keys\update-signing.key' }
+if (Test-Path $key) {
+    & (Join-Path $release 'examples\signieren.exe') $zip $version $key (Join-Path $outDir 'update.json') | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw 'update.json ließ sich nicht signieren' }
+} else { Write-Warning "Kein Schlüssel ($key): ohne update.json findet niemand diese Version aus dem Programm heraus." }
+
+# 7. Größentabelle
 $total = 0
 $table = foreach ($n in $names) {
     $f = Get-ChildItem $paket -Recurse -File -Force -Filter $n | Select-Object -First 1

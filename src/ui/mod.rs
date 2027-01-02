@@ -1,7 +1,7 @@
 //! Oberfläche aus Frameject (`vendor/frameject`), gemeinsam für die Übersicht und die Einzel-Updater.
 //!
 //! Bildschirmfoto mit Beispieldaten, ohne Netz: `--screenshot <png> [--dialog ueber|theme|menue|fehler|beenden|quellen|ordner|sprache|browsersprache|einbinden|unten]
-//! [--stand laden|download|aktuell|offen|sprache] [--zeile <n>] [--set "modus=Dark;theme=nord;schrift=Segoe UI;verlauf=nein;sprache=en-US"]`.
+//! [--stand laden|download|aktuell|offen|sprache|neu|neu-gesperrt] [--zeile <n>] [--set "modus=Dark;theme=nord;schrift=Segoe UI;verlauf=nein;sprache=en-US"]`.
 
 mod app;
 mod editor;
@@ -66,6 +66,9 @@ pub fn run(spec: Option<&'static AppSpec>) -> i32 {
     };
     let mut file = language::settings_file(&root, spec.is_some());
     if shot.is_none() {
+        if spec.is_none() && !std::env::args().any(|a| a == "--pin") {
+            crate::selfupdate::tidy(&root);
+        }
         file = language::take_over(file, crate::install::renew_all_starters);
         if spec.is_none() && !std::env::args().any(|a| a == "--pin") {
             crate::moving::settle_soon(&root);
@@ -117,6 +120,9 @@ pub fn run(spec: Option<&'static AppSpec>) -> i32 {
                 row.guest.begin(&row.root);
             }
             model.check();
+            if spec.is_none() && settings.updates {
+                model.check_own(false);
+            }
         }
         let mut app = app::App::new(ctx, hwnd, icon(), model, settings, file, root, shot);
         if demo {
